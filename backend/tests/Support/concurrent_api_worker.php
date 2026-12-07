@@ -2,8 +2,10 @@
 
 use App\Http\Controllers\Api\OrderController;
 use App\Http\Controllers\Api\ShopController;
+use App\Http\Controllers\Api\VerificationController;
 use App\Models\User;
 use Illuminate\Http\Request;
+use Illuminate\Validation\ValidationException;
 use Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;
 
 require dirname(__DIR__, 2).'/vendor/autoload.php';
@@ -22,7 +24,11 @@ while ($barrierFile !== '' && ! is_file($barrierFile) && microtime(true) < $dead
 }
 
 $request = Request::create(
-    $controllerName === 'order' ? '/api/orders' : '/api/shop',
+    match ($controllerName) {
+        'verification' => '/api/seller/verification',
+        'order' => '/api/orders',
+        default => '/api/shop',
+    },
     'POST',
     [],
     [],
@@ -36,13 +42,22 @@ $request = Request::create(
 $request->setUserResolver(fn (): User => User::query()->findOrFail($userId));
 
 try {
-    $response = $controllerName === 'order'
-        ? $app->make(OrderController::class)->store($request)
-        : $app->make(ShopController::class)->store($request);
+    $response = match ($controllerName) {
+        'verification' => $app->make(VerificationController::class)->submit($request),
+        'order' => $app->make(OrderController::class)->store($request),
+        default => $app->make(ShopController::class)->store($request),
+    };
 
     echo json_encode([
         'status' => $response->getStatusCode(),
         'body' => $response->getData(true),
+    ], JSON_THROW_ON_ERROR);
+} catch (ValidationException $exception) {
+    // Controller-direct calls bypass the HTTP exception handler, which would
+    // normally convert a validation failure into a 422 JSON response.
+    echo json_encode([
+        'status' => 422,
+        'body' => ['errors' => $exception->errors()],
     ], JSON_THROW_ON_ERROR);
 } catch (HttpExceptionInterface $exception) {
     echo json_encode([

@@ -51,8 +51,13 @@ class OperationsController extends Controller
             ];
         }
 
-        if ($screen === 'chats') return Inertia::render('Chats/Index', ['rows' => $props['rows']]);
-        if ($screen === 'help') return Inertia::render('Help/Index');
+        if ($screen === 'chats') {
+            return Inertia::render('Chats/Index', ['rows' => $props['rows']]);
+        }
+        if ($screen === 'help') {
+            return Inertia::render('Help/Index');
+        }
+
         return Inertia::render('Operations/Index', $props);
     }
 
@@ -63,7 +68,7 @@ class OperationsController extends Controller
         $shop = Shop::query()->where('owner_id', $sellerId)->first();
 
         if ($screen === 'orders') {
-            $props['rows'] = Order::query()->where('seller_id', $sellerId)->latest()->limit(100)->get(['id', 'order_number', 'buyer_id', 'total', 'status', 'created_at'])->map(fn ($item) => ['id' => $item->id, 'title' => '#'.$item->order_number, 'meta' => ucfirst($item->status).' · '.number_format((float) $item->total).' MMK', 'href' => '/orders/'.$item->id, 'actions' => $this->orderActions($item->status, false, $item->id)])->all();
+            $props['rows'] = Order::query()->where('seller_id', $sellerId)->latest()->limit(100)->get(['id', 'order_number', 'buyer_id', 'total', 'status', 'created_at'])->map(fn ($item) => ['id' => $item->id, 'title' => '#'.$item->order_number, 'meta' => ucfirst($item->status).' · '.number_format((float) $item->total).' MMK', 'href' => '/orders/'.$item->id, 'status' => $item->status, 'actions' => $this->orderActions($item->status, false, $item->id)])->all();
         } elseif ($screen === 'customers') {
             $customerIds = Order::query()->where('seller_id', $sellerId)->pluck('buyer_id')->filter()->unique();
             $props['rows'] = User::query()->whereIn('id', $customerIds)->withCount(['orders as order_count' => fn ($query) => $query->where('seller_id', $sellerId)])->get(['id', 'name', 'email', 'phone_number'])->map(fn ($item) => ['id' => $item->id, 'title' => $item->name, 'meta' => $item->email.' · '.$item->order_count.' orders', 'href' => '/seller/customers'])->all();
@@ -72,10 +77,23 @@ class OperationsController extends Controller
             $props['cards'] = [['label' => 'Orders', 'value' => (clone $orders)->count()], ['label' => 'Revenue', 'value' => number_format((float) (clone $orders)->whereNotIn('status', ['cancelled'])->sum('total')).' MMK'], ['label' => 'Pending', 'value' => (clone $orders)->whereIn('status', ['pending', 'processing'])->count()], ['label' => 'Customers', 'value' => Order::query()->where('seller_id', $sellerId)->distinct('buyer_id')->count('buyer_id')]];
             $props['rows'] = Order::query()->where('seller_id', $sellerId)->selectRaw('DATE(created_at) as day, COUNT(*) as orders, SUM(total) as revenue')->groupBy('day')->latest('day')->limit(14)->get()->map(fn ($item) => ['id' => $item->day, 'title' => $item->day, 'meta' => $item->orders.' orders · '.number_format((float) $item->revenue).' MMK', 'href' => '/seller/orders'])->all();
         } elseif ($screen === 'categories') {
-            $props['rows'] = Category::query()->orderBy('sort_order')->orderBy('name')->get(['id', 'name', 'slug', 'is_active'])->map(fn ($item) => ['id' => $item->id, 'title' => $item->name, 'meta' => $item->slug.' · '.($item->is_active ? 'Active' : 'Hidden'), 'href' => '/seller/categories', 'status' => $item->is_active ? 'active' : 'hidden', 'actions' => [['label' => 'Edit', 'href' => '/seller/categories/'.$item->id.'/edit', 'method' => 'get'], ['label' => 'Delete', 'href' => '/seller/categories/'.$item->id, 'method' => 'delete']]])->all();
+            $props['rows'] = Category::query()->orderBy('sort_order')->orderBy('name')->get(['id', 'name', 'slug', 'is_active'])->map(fn ($item) => ['id' => $item->id, 'title' => $item->name, 'meta' => $item->slug.' · '.($item->is_active ? 'Active' : 'Hidden'), 'href' => '/seller/categories', 'status' => $item->is_active ? 'active' : 'hidden', 'actions' => [['label' => 'Edit', 'href' => '/seller/categories/'.$item->id.'/edit', 'method' => 'get'], ['label' => $item->is_active ? 'Hide' : 'Show', 'href' => '/seller/categories/'.$item->id.'/toggle', 'method' => 'post'], ['label' => 'Delete', 'href' => '/seller/categories/'.$item->id, 'method' => 'delete']]])->all();
         }
 
         $props['shop'] = $shop ? ['name' => $shop->name, 'verified' => $shop->verified] : null;
+
+        if ($screen === 'orders') {
+            return Inertia::render('Seller/Orders', $props);
+        }
+        if ($screen === 'categories') {
+            return Inertia::render('Seller/Categories', $props);
+        }
+        if ($screen === 'customers') {
+            return Inertia::render('Seller/Customers', $props);
+        }
+        if ($screen === 'analytics') {
+            return Inertia::render('Seller/Analytics', $props);
+        }
 
         return Inertia::render('Seller/Operations', $props);
     }
@@ -88,7 +106,7 @@ class OperationsController extends Controller
         if ($screen === 'users') {
             $props['rows'] = User::query()->latest()->limit(100)->get(['id', 'name', 'email', 'phone_number', 'role', 'status', 'created_at'])->map(fn ($item) => ['id' => $item->id, 'title' => $item->name, 'meta' => $item->email.' · '.$item->role.' · '.$item->status, 'href' => '/admin/users', 'status' => $item->status, 'actions' => [['label' => 'Activate', 'href' => '/admin/users/'.$item->id.'/status/active'], ['label' => 'Suspend', 'href' => '/admin/users/'.$item->id.'/status/suspended'], ['label' => 'Ban', 'href' => '/admin/users/'.$item->id.'/status/banned']]])->all();
         } elseif ($screen === 'shops') {
-            $props['rows'] = Shop::query()->with('owner:id,name')->latest()->limit(100)->get(['id', 'name', 'owner_id', 'verification_status', 'verified'])->map(fn ($item) => ['id' => $item->id, 'title' => $item->name, 'meta' => ($item->owner?->name ?: 'Owner').' · '.($item->verified ? 'Verified' : ucfirst($item->verification_status)), 'href' => '/admin/verifications', 'actions' => $item->verification_status === 'pending' ? [['label' => 'Approve', 'href' => '/admin/shops/'.$item->id.'/status/approved'], ['label' => 'Reject', 'href' => '/admin/shops/'.$item->id.'/status/rejected']] : []])->all();
+            $props['rows'] = Shop::query()->with('owner:id,name')->latest()->limit(100)->get(['id', 'name', 'owner_id', 'verification_status', 'verified'])->map(fn ($item) => ['id' => $item->id, 'title' => $item->name, 'meta' => ($item->owner?->name ?: 'Owner').' · '.($item->verified ? 'Verified' : ucfirst($item->verification_status)), 'href' => '/admin/verifications', 'status' => $item->verified ? 'verified' : $item->verification_status, 'actions' => $item->verification_status === 'pending' ? [['label' => 'Approve', 'href' => '/admin/shops/'.$item->id.'/status/approved'], ['label' => 'Reject', 'href' => '/admin/shops/'.$item->id.'/status/rejected']] : []])->all();
         } elseif ($screen === 'products') {
             $props['rows'] = Product::query()->with('seller:id,name')->latest()->limit(100)->get(['id', 'title', 'seller_id', 'price', 'stock', 'status'])->map(fn ($item) => ['id' => $item->id, 'title' => $item->title, 'meta' => ($item->seller?->name ?: 'Seller').' · '.number_format((float) $item->price).' MMK · '.$item->stock.' stock', 'href' => '/admin/products/'.$item->id.'/edit', 'status' => $item->status, 'actions' => [['label' => $item->status === 'hidden' ? 'Show' : 'Hide', 'href' => '/admin/products/'.$item->id.'/status/'.($item->status === 'hidden' ? 'active' : 'hidden'), 'method' => 'post'], ['label' => 'Delete', 'href' => '/admin/products/'.$item->id, 'method' => 'delete']]])->all();
         } elseif ($screen === 'orders') {
@@ -97,6 +115,25 @@ class OperationsController extends Controller
             $props['cards'] = [['label' => 'Orders', 'value' => Order::count()], ['label' => 'GMV', 'value' => number_format((float) Order::whereNotIn('status', ['cancelled'])->sum('total')).' MMK'], ['label' => 'Active users', 'value' => User::where('status', 'active')->count()], ['label' => 'Verified shops', 'value' => Shop::where('verified', true)->count()]];
         } elseif ($screen === 'categories') {
             $props['rows'] = Category::query()->orderBy('sort_order')->orderBy('name')->get(['id', 'name', 'slug', 'is_active'])->map(fn ($item) => ['id' => $item->id, 'title' => $item->name, 'meta' => $item->slug.' · '.($item->is_active ? 'Active' : 'Hidden'), 'href' => '/admin/categories', 'status' => $item->is_active ? 'active' : 'hidden', 'actions' => [['label' => 'Edit', 'href' => '/admin/categories/'.$item->id.'/edit', 'method' => 'get'], ['label' => $item->is_active ? 'Hide' : 'Activate', 'href' => '/admin/categories/'.$item->id.'/toggle', 'method' => 'post'], ['label' => 'Delete', 'href' => '/admin/categories/'.$item->id, 'method' => 'delete']]])->all();
+        }
+
+        if ($screen === 'users') {
+            return Inertia::render('Admin/Users', $props);
+        }
+        if ($screen === 'shops') {
+            return Inertia::render('Admin/Shops', $props);
+        }
+        if ($screen === 'products') {
+            return Inertia::render('Admin/Products/Index', $props);
+        }
+        if ($screen === 'orders') {
+            return Inertia::render('Admin/Orders', $props);
+        }
+        if ($screen === 'categories') {
+            return Inertia::render('Admin/Categories', $props);
+        }
+        if ($screen === 'reports') {
+            return Inertia::render('Admin/Reports', $props);
         }
 
         return Inertia::render('Admin/Operations', $props);

@@ -78,6 +78,36 @@ class ConcurrentCriticalFlowTest extends TestCase
         $this->assertSame(User::ROLE_SELLER, $owner->fresh()->role);
     }
 
+    public function test_concurrent_verification_submission_allows_only_one_pending_request(): void
+    {
+        $seller = User::factory()->create(['role' => User::ROLE_SELLER]);
+        Shop::create([
+            'owner_id' => $seller->id,
+            'name' => 'Concurrent Verification Shop',
+            'slug' => 'concurrent-verification-shop',
+            'phone' => '+959123456789',
+            'address' => 'Yangon',
+            'verified' => false,
+            'verification_status' => 'pending',
+        ]);
+        $payload = [
+            'business_license_url' => 'https://example.com/license.jpg',
+            'nrc_front_url' => 'https://example.com/nrc_front.jpg',
+            'nrc_back_url' => 'https://example.com/nrc_back.jpg',
+            'selfie_url' => 'https://example.com/selfie.jpg',
+            'note' => 'Please review.',
+        ];
+
+        $results = $this->runConcurrent('verification', [$seller->id, $seller->id], [$payload, $payload]);
+        $statuses = array_map(fn (array $result): int => $result['status'], $results);
+
+        $this->assertSame(1, count(array_filter($statuses, fn (int $status): bool => $status === 201)), 'Exactly one concurrent verification submission should succeed.');
+        $this->assertSame(1, count(array_filter($statuses, fn (int $status): bool => $status === 422)), 'The second concurrent verification submission should be rejected as already pending.');
+        $this->assertDatabaseCount('verification_requests', 1);
+        $this->assertDatabaseHas('verification_requests', ['status' => 'pending']);
+        $this->assertDatabaseHas('shops', ['owner_id' => $seller->id, 'verification_status' => 'pending']);
+    }
+
     /** @return list<array{status:int,body:array<string,mixed>}> */
     private function runConcurrent(string $operation, array $userIds, array $payloads): array
     {

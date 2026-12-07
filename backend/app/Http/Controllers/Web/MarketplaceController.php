@@ -15,9 +15,9 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Storage;
-use Symfony\Component\HttpFoundation\BinaryFileResponse;
 use Inertia\Inertia;
 use Inertia\Response;
+use Symfony\Component\HttpFoundation\BinaryFileResponse;
 
 class MarketplaceController extends Controller
 {
@@ -33,6 +33,7 @@ class MarketplaceController extends Controller
             'recentProducts' => $this->withImageUrls(Product::where('status', 'active')->with('shop:id,name,slug,verified')->latest()->limit(12)->get()),
             'verifiedShops' => Shop::where('verified', true)->latest()->limit(10)->get(['id', 'name', 'slug', 'logo_url', 'address'])->map(function (Shop $shop) {
                 $shop->logo_url = ProductImages::normalize($shop->logo_url)[0] ?? null;
+
                 return $shop;
             }),
         ]);
@@ -40,6 +41,8 @@ class MarketplaceController extends Controller
 
     public function products(Request $request): Response
     {
+        // /search accepts `search=` as an alias for the `q=` filter used by /products.
+        $request->mergeIfMissing(['q' => $request->input('search')]);
         $query = Product::query()->where('status', 'active')->with(['shop:id,name,slug,verified,address', 'category:id,name,slug'])->latest();
         if ($request->filled('q')) {
             $query->where(fn ($q) => $q->where('title', 'like', '%'.$request->string('q').'%')->orWhere('brand', 'like', '%'.$request->string('q').'%')->orWhere('description', 'like', '%'.$request->string('q').'%'));
@@ -74,6 +77,7 @@ class MarketplaceController extends Controller
 
         $products = $query->paginate(24)->withQueryString();
         $products->getCollection()->each(fn (Product $product) => $this->normalizeProductImages($product));
+
         return Inertia::render('Products/Index', [
             'products' => $products,
             'categories' => Category::where('is_active', true)->orderBy('sort_order')->orderBy('name')->get(['name', 'slug']),
@@ -96,6 +100,7 @@ class MarketplaceController extends Controller
             'user_name' => $review->user?->name ?: 'Customer',
             'created_at' => $review->created_at?->toDateString(),
         ]);
+
         return Inertia::render('Products/Show', [
             'product' => $product,
             'reviews' => $reviews,
@@ -107,12 +112,14 @@ class MarketplaceController extends Controller
     public function media(string $path): BinaryFileResponse
     {
         abort_unless(Storage::disk('public')->exists($path), 404);
+
         return response()->file(Storage::disk('public')->path($path), ['Cache-Control' => 'public, max-age=31536000, immutable']);
     }
 
     private function normalizeProductImages(Product $product): Product
     {
         $product->setAttribute('images', ProductImages::normalize($product->images));
+
         return $product;
     }
 

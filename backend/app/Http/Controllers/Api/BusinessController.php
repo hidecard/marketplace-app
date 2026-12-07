@@ -21,6 +21,28 @@ class BusinessController extends Controller
         return response()->json($shop->products()->with('seller:id,name')->latest()->paginate(min($request->integer('per_page', 50), 100)));
     }
 
+    public function inventoryMovements(Request $request): JsonResponse
+    {
+        $user = $request->user();
+        $isAdmin = $user->isAdmin();
+        $shop = $isAdmin ? null : $user->shop;
+        if (! $isAdmin && (! $shop || ! $shop->verified)) {
+            return response()->json(['message' => 'An active verified seller shop is required.'], 403);
+        }
+
+        $query = InventoryMovement::query()->with(['product:id,title', 'actor:id,name'])->latest();
+        if (! $isAdmin) {
+            $query->where('shop_id', $shop->id);
+        } elseif ($request->filled('shop_id')) {
+            $query->where('shop_id', $request->integer('shop_id'));
+        }
+        if ($request->filled('product_id')) {
+            $query->where('product_id', $request->integer('product_id'));
+        }
+
+        return response()->json($query->paginate(min($request->integer('per_page', 50), 100)));
+    }
+
     public function adjustInventory(Request $request): JsonResponse
     {
         $data = $request->validate([

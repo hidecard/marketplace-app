@@ -80,6 +80,61 @@ class BusinessOperationsTest extends TestCase
         $this->assertDatabaseCount('pos_sales', 1);
     }
 
+    public function test_pos_sale_with_multiple_items_applies_discount_and_tax(): void
+    {
+        [$seller, $shop, $product] = $this->verifiedSeller();
+        $second = Product::create(['seller_id' => $seller->id, 'shop_id' => $shop->id, 'name' => 'Second POS Product', 'slug' => 'second-pos-product', 'title' => 'Second POS Product', 'price' => 500, 'cost_price' => 200, 'stock' => 5, 'condition' => 'new', 'status' => 'active']);
+        Sanctum::actingAs($seller);
+        $this->postJson('/api/business/pos/sales', [
+            'items' => [
+                ['product_id' => $product->id, 'quantity' => 2],
+                ['product_id' => $second->id, 'quantity' => 3],
+            ],
+            'discount' => 200,
+            'tax' => 100,
+            'payment_method' => 'kbzpay',
+            'idempotency_key' => 'pos-multi-1',
+        ])->assertCreated()
+            ->assertJsonPath('sale.subtotal', '3500.00')
+            ->assertJsonPath('sale.total', '3400.00')
+            ->assertJsonPath('sale.gross_profit', '1600.00')
+            ->assertJsonPath('sale.items.0.quantity', 2)
+            ->assertJsonPath('sale.items.1.quantity', 3);
+        $this->assertSame(8, $product->fresh()->stock);
+        $this->assertSame(2, $second->fresh()->stock);
+    }
+
+    public function test_multi_item_pos_sale_replays_without_double_stock_decrement(): void
+    {
+        [$seller, $shop, $product] = $this->verifiedSeller();
+        $second = Product::create(['seller_id' => $seller->id, 'shop_id' => $shop->id, 'name' => 'Second POS Product', 'slug' => 'second-pos-product', 'title' => 'Second POS Product', 'price' => 500, 'cost_price' => 200, 'stock' => 5, 'condition' => 'new', 'status' => 'active']);
+        Sanctum::actingAs($seller);
+        $payload = [
+            'items' => [
+                ['product_id' => $product->id, 'quantity' => 2],
+                ['product_id' => $second->id, 'quantity' => 1],
+            ],
+            'discount' => 100,
+            'tax' => 0,
+            'payment_method' => 'cash',
+            'idempotency_key' => 'pos-multi-replay-1',
+        ];
+
+        $first = $this->postJson('/api/business/pos/sales', $payload)
+            ->assertCreated()
+            ->assertJsonPath('sale.total', '2400.00');
+        $saleId = $first->json('sale.id');
+
+        $this->postJson('/api/business/pos/sales', $payload)
+            ->assertOk()
+            ->assertJsonPath('replayed', true)
+            ->assertJsonPath('sale.id', $saleId);
+
+        $this->assertSame(8, $product->fresh()->stock);
+        $this->assertSame(4, $second->fresh()->stock);
+        $this->assertDatabaseCount('pos_sales', 1);
+    }
+
     public function test_expense_creation_is_idempotent(): void
     {
         [$seller] = $this->verifiedSeller();

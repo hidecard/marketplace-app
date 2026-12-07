@@ -98,6 +98,7 @@ Route::middleware(['auth:sanctum', 'seller.or.admin'])->prefix('seller')->group(
 
 Route::middleware(['auth:sanctum', 'verified.seller.or.admin'])->prefix('business')->group(function (): void {
     Route::get('/inventory', [BusinessController::class, 'inventory']);
+    Route::get('/inventory/movements', [BusinessController::class, 'inventoryMovements']);
     Route::post('/inventory/adjust', [BusinessController::class, 'adjustInventory'])->middleware('throttle:30,1');
     Route::post('/pos/sales', [BusinessController::class, 'posSale'])->middleware('throttle:60,1');
     Route::get('/expenses', [BusinessController::class, 'expenses']);

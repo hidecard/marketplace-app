@@ -40,4 +40,15 @@ class ReportTest extends TestCase
 
         $this->getJson('/api/admin/reports/summary')->assertOk()->assertJsonPath('pos.count', 1)->assertJsonPath('pos.revenue', 2000);
     }
+
+    public function test_seller_reports_page_accepts_a_date_range(): void
+    {
+        $seller = User::factory()->create(['role' => User::ROLE_SELLER]);
+        Shop::create(['owner_id' => $seller->id, 'name' => 'Date Range Shop', 'slug' => 'date-range-shop', 'verified' => true, 'verification_status' => 'approved']);
+
+        $this->actingAs($seller)->get('/seller/reports?from=2026-01-01&to=2026-12-31')
+            ->assertOk()
+            ->assertSee('2026-01-01')
+            ->assertSee('2026-12-31');
+    }
 }

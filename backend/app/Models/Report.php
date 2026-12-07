@@ -9,7 +9,7 @@ class Report extends Model
 {
     protected $fillable = [
         'reporter_id', 'review_id', 'product_id', 'shop_id',
-        'reported_user_id', 'reason', 'description', 'status',
+        'reported_user_id', 'order_id', 'reason', 'description', 'status',
         'reviewed_by', 'resolution_note',
     ];
 
@@ -43,6 +43,11 @@ class Report extends Model
     public function reportedUser(): BelongsTo
     {
         return $this->belongsTo(User::class, 'reported_user_id');
+    }
+
+    public function order(): BelongsTo
+    {
+        return $this->belongsTo(Order::class);
     }
 
     public function reviewedBy(): BelongsTo

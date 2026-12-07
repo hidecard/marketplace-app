@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\Web\AbuseReportController;
 use App\Http\Controllers\Web\AdminController;
 use App\Http\Controllers\Web\AuthController;
 use App\Http\Controllers\Web\BusinessController;
@@ -12,6 +13,7 @@ use App\Http\Controllers\Web\OperationsController;
 use App\Http\Controllers\Web\ProductController;
 use App\Http\Controllers\Web\ReviewController;
 use App\Http\Controllers\Web\RoleController;
+use App\Http\Controllers\Web\SellController;
 use App\Http\Controllers\Web\ShopController;
 use App\Http\Controllers\Web\UserController;
 use Illuminate\Support\Facades\DB;
@@ -23,14 +25,22 @@ Route::get('/robots.txt', function () {
 })->name('seo.robots');
 Route::get('/sitemap.xml', function () {
     $urls = collect([url('/'), url('/products'), url('/categories'), url('/shops')]);
-    if (DB::getSchemaBuilder()->hasTable('products')) $urls = $urls->merge(DB::table('products')->where('status', 'active')->pluck('id')->map(fn ($id) => url('/products/'.$id)));
-    if (DB::getSchemaBuilder()->hasTable('shops')) $urls = $urls->merge(DB::table('shops')->where('verified', true)->pluck('id')->map(fn ($id) => url('/shops/'.$id)));
+    if (DB::getSchemaBuilder()->hasTable('products')) {
+        $urls = $urls->merge(DB::table('products')->where('status', 'active')->pluck('id')->map(fn ($id) => url('/products/'.$id)));
+    }
+    if (DB::getSchemaBuilder()->hasTable('shops')) {
+        $urls = $urls->merge(DB::table('shops')->where('verified', true)->pluck('id')->map(fn ($id) => url('/shops/'.$id)));
+    }
     $xml = '<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">';
-    foreach ($urls->unique() as $url) $xml .= '<url><loc>'.e($url).'</loc></url>';
+    foreach ($urls->unique() as $url) {
+        $xml .= '<url><loc>'.e($url).'</loc></url>';
+    }
+
     return response($xml.'</urlset>', 200, ['Content-Type' => 'application/xml; charset=UTF-8']);
 })->name('seo.sitemap');
 Route::get('/media/{path}', [MarketplaceController::class, 'media'])->where('path', '.*')->name('media.product');
 Route::get('/products', [MarketplaceController::class, 'products'])->name('products.index');
+Route::get('/search', [MarketplaceController::class, 'products'])->name('search');
 Route::get('/products/{product}', [MarketplaceController::class, 'product'])->name('products.show');
 Route::get('/categories/{category?}', [UserController::class, 'categories'])->name('categories.index');
 Route::get('/shops', [ShopController::class, 'index'])->name('shops.index');
@@ -49,6 +59,7 @@ Route::middleware('guest')->group(function (): void {
 Route::middleware(['auth', 'active.user'])->group(function (): void {
     Route::get('/dashboard', [MarketplaceController::class, 'dashboard'])->name('dashboard');
     Route::get('/profile/complete', [AuthController::class, 'showProfileCompletion'])->name('profile.complete');
+    Route::get('/verify-phone', [AuthController::class, 'showVerifyPhone'])->name('verify.phone');
     Route::post('/profile/phone/request', [AuthController::class, 'requestPhoneOtp'])->name('profile.phone.request')->middleware('throttle:5,1');
     Route::post('/profile/phone/verify', [AuthController::class, 'verifyPhoneOtp'])->name('profile.phone.verify')->middleware('throttle:10,1');
     Route::post('/profile/complete', [AuthController::class, 'completeProfile'])->name('profile.complete.store');
@@ -69,6 +80,13 @@ Route::middleware(['auth', 'active.user'])->group(function (): void {
     Route::post('/offers', [OfferController::class, 'store'])->name('offers.store');
     Route::get('/reviews', [ReviewController::class, 'index'])->name('reviews.index');
     Route::post('/products/{product}/reviews', [ReviewController::class, 'store'])->name('reviews.store');
+    Route::post('/orders/{order}/reviews', [ReviewController::class, 'storeForOrder'])->name('orders.reviews.store');
+    Route::get('/sell', [SellController::class, 'create'])->name('sell.create');
+    Route::post('/sell', [SellController::class, 'store'])->name('sell.store')->middleware('throttle:10,1');
+    Route::get('/sell/{product}/edit', [SellController::class, 'edit'])->name('sell.edit');
+    Route::put('/sell/{product}', [SellController::class, 'update'])->name('sell.update');
+    Route::get('/report/{type}/{id}', [AbuseReportController::class, 'create'])->name('reports.create');
+    Route::post('/reports', [AbuseReportController::class, 'store'])->name('reports.store')->middleware('throttle:10,1');
     Route::get('/profile', [AuthController::class, 'showProfile'])->name('profile.index');
     Route::post('/profile', [AuthController::class, 'updateProfile'])->name('profile.update');
     Route::get('/addresses', [UserController::class, 'addresses'])->name('addresses.index');
@@ -100,6 +118,7 @@ Route::middleware(['auth', 'active.user'])->group(function (): void {
     });
     Route::middleware('verified.seller')->prefix('seller')->group(function (): void {
         Route::get('/inventory', [BusinessController::class, 'inventory'])->name('seller.inventory');
+        Route::get('/inventory/movements', [BusinessController::class, 'inventoryMovements'])->name('seller.inventory.movements');
         Route::post('/inventory/{product}/adjust', [BusinessController::class, 'adjust'])->name('seller.inventory.adjust');
         Route::get('/pos', [BusinessController::class, 'pos'])->name('seller.pos');
         Route::post('/pos', [BusinessController::class, 'sale'])->name('seller.pos.sale');
@@ -121,6 +140,7 @@ Route::middleware(['auth', 'active.user'])->group(function (): void {
         Route::get('/categories/{category}/edit', [OperationsController::class, 'editCategory'])->name('seller.categories.edit');
         Route::put('/categories/{category}', [OperationsController::class, 'updateCategory'])->name('seller.categories.update');
         Route::delete('/categories/{category}', [OperationsController::class, 'deleteCategory'])->name('seller.categories.destroy');
+        Route::post('/categories/{category}/toggle', [OperationsController::class, 'toggleCategory'])->name('seller.categories.toggle');
     });
     Route::middleware('seller')->prefix('seller')->group(function (): void {
         Route::get('/', [BusinessController::class, 'dashboard'])->name('seller.dashboard');
@@ -128,6 +148,7 @@ Route::middleware(['auth', 'active.user'])->group(function (): void {
     Route::middleware('admin')->prefix('admin')->group(function (): void {
         Route::get('/', [AdminController::class, 'dashboard'])->name('admin.dashboard');
         Route::get('/verifications', [RoleController::class, 'adminVerifications'])->name('admin.verifications');
+        Route::get('/verifications/{verification}', [RoleController::class, 'adminVerificationDetail'])->name('admin.verifications.show');
         Route::post('/verifications/{verification}/review', [RoleController::class, 'reviewVerification'])->name('admin.verifications.review');
         Route::get('/users', [OperationsController::class, 'admin'])->defaults('screen', 'users')->name('admin.users');
         Route::post('/users/{user}/status/{status}', [OperationsController::class, 'updateUserStatus'])->name('admin.users.status');
@@ -143,7 +164,8 @@ Route::middleware(['auth', 'active.user'])->group(function (): void {
         Route::post('/products/{product}/delete', [OperationsController::class, 'deleteProduct'])->name('admin.products.delete');
         Route::get('/orders', [OperationsController::class, 'admin'])->defaults('screen', 'orders')->name('admin.orders');
         Route::post('/orders/{order}/status/{status}', [OperationsController::class, 'updateOrderStatus'])->name('admin.orders.status');
-        Route::get('/reports', [OperationsController::class, 'admin'])->defaults('screen', 'reports')->name('admin.reports');
+        Route::get('/reports', [AbuseReportController::class, 'index'])->name('admin.reports');
+        Route::post('/reports/{report}/review', [AbuseReportController::class, 'review'])->name('admin.reports.review')->middleware('throttle:30,1');
         Route::get('/categories', [OperationsController::class, 'admin'])->defaults('screen', 'categories')->name('admin.categories');
         Route::post('/categories', [OperationsController::class, 'storeCategory'])->name('admin.categories.store');
         Route::get('/categories/{category}/edit', [OperationsController::class, 'editCategory'])->name('admin.categories.edit');

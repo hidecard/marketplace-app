@@ -32,5 +32,18 @@ export interface SharedProps extends InertiaPageProps {
 }
 
 declare module '@inertiajs/core' {
-    interface PageProps extends SharedProps {}
+    // Shared props are optional members of PageProps: every Inertia page
+    // receives them at runtime, but a page's own Props type only declares
+    // its page-specific props. Extending SharedProps here would force
+    // every page to redeclare auth/errors to satisfy usePage<T>. The
+    // shared `shop` prop is intentionally left out: several pages pass a
+    // page-specific `shop` prop with a different shape, which would
+    // collide with SharedShop.
+    interface PageProps {
+        auth?: { user: AuthUser | null };
+        cart_count?: number;
+        unread_notifications?: number;
+        flash?: { success?: string; error?: string; otp_challenge_id?: number; otp_code?: string };
+        errors?: Record<string, string>;
+    }
 }

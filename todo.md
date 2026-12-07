@@ -307,9 +307,9 @@
 - [x] Add own-product offer restriction test.
 - [x] Add MySQL-only process-level one-shop-per-user concurrency test; local SQLite skips it and staging/MySQL execution remains required.
 - [x] Add unique-shop-slug uniqueness test; true concurrent race rehearsal remains a staging requirement.
-- [ ] Add one-pending-verification-per-shop concurrency test.
+- [x] Add one-pending-verification-per-shop concurrency test (MySQL-only process-level test in `backend/tests/Feature/ConcurrentCriticalFlowTest.php`; skips on SQLite, needs staging MySQL to execute).
 - [x] Add Web critical-flow tests for sign-up, phone link, listing, checkout, verification, and POS.
-- [ ] Add admin critical-flow tests for verification, reports, orders, users, and products.
+- [x] Add admin critical-flow tests for verification, reports, orders, users, and products (`backend/tests/Feature/AdminCriticalFlowTest.php`).
 
 ### Backend Follow-Up
 
@@ -374,3 +374,15 @@ The Web-first source is substantially hardened, all automated checks pass (Web T
 - [x] Pull the latest Laravel/Inertia UI refactor from GitHub and repair the two broken numeric-card formatters so TypeScript compiles again.
 - [x] Add shared SEO head metadata with canonical, Open Graph, Twitter, and JSON-LD support for marketplace, product, and shop pages.
 - [x] Add global SEO defaults, dynamic robots.txt, and public sitemap.xml routes for active products and verified shops.
+- [x] Add dedicated Seller Customers/Analytics and Admin Users/Orders/Reports Inertia pages (previously generic Operations screens) with server-backed rows/cards; Admin Shops/Products/Categories and Seller Orders/Categories still use the generic Operations pages.
+- [x] Add a shared Burmese/English helper (`backend/resources/js/lib/i18n.ts`, en/my dictionaries on the existing `marketplace-locale` key) and use it for the User/Seller and Admin navigation, language toggle, and the new dedicated pages; full per-page string coverage is still open.
+- [x] Remove the unrouted legacy `ParityController` and `Parity/Screen` fallback; all live routes already render dedicated or Operations pages.
+- [x] Clear the remaining TypeScript errors in Admin Settings, Cart, and Reviews pages; `tsc --noEmit` and the Vite production build pass.
+- [x] Full Laravel suite passes locally: 71 tests, 310 assertions (3 MySQL-only concurrency tests skip on SQLite and still need staging MySQL).
+- [x] Add individual listing `/sell` outside `verified.seller` with phone-verification gate, server-owned seller/shop, idempotent replay, owner edit, plus `GET /search`, standalone `GET /verify-phone`, Inertia 404 page, and per-order review route (`POST /orders/{order}/reviews`).
+- [x] Deepen Seller POS to a multi-item cart with discount/tax, server-authoritative totals, printable receipt, and a bounded local print retry queue; add seller-scoped inventory movement history (web + API).
+- [x] Add abuse reporting: user report form at `/report/:type/:id`, `POST /reports`, and an admin report queue with resolve/dismiss; the `reports` table previously had only an `id` column, so a migration adds the report fields.
+- [x] Add Admin verification detail page with evidence-photo gallery and status-history timeline; add a Seller Reports from/to date picker (API already accepted `from`/`to`).
+- [x] Replace the remaining generic Operations screens with dedicated Seller Orders/Categories and Admin Shops/Products/Categories Inertia pages; all live Seller/Admin routes now render dedicated pages.
+- [x] Extend shared Burmese/English coverage to 564 keys in both `en` and `my` and 745 `t()` call sites across 45 of 51 TSX files (Home, Products, Cart/Checkout, Auth first); SEO meta, server-supplied strings, and the new POS/receipt strings are still English-only.
+- [x] Full Laravel suite passes locally after the merge: 108 tests, 519 assertions (3 MySQL-only concurrency tests skip on SQLite and still need staging MySQL); `tsc --noEmit` clean and Vite production build passes. NOTE: this work is on local `main` only — `git push origin main` is blocked in this environment (`fatal: could not read Username for 'https://github.com'`, no credential helper, `gh` not logged in), so it is NOT on GitHub yet.

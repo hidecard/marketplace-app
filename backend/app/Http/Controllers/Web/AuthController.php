@@ -15,9 +15,9 @@ use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Password as PasswordBroker;
 use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Str;
 use Illuminate\Validation\Rules\Password;
 use Illuminate\Validation\ValidationException;
-use Illuminate\Support\Str;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -55,10 +55,15 @@ class AuthController extends Controller
             $role = $data['account_type'] === 'seller' ? User::ROLE_SELLER : User::ROLE_USER;
             $user = User::create(['name' => $data['name'], 'email' => $data['email'], 'password' => Hash::make($data['password']), 'phone_number' => $data['phone_number'], 'role' => $role, 'status' => User::STATUS_ACTIVE, 'phone_verified' => false]);
             if ($role === User::ROLE_SELLER) {
-                $base = Str::slug($data['shop_name']) ?: 'shop'; $slug = $base; $suffix = 2;
-                while (Shop::where('slug', $slug)->exists()) $slug = $base.'-'.($suffix++);
+                $base = Str::slug($data['shop_name']) ?: 'shop';
+                $slug = $base;
+                $suffix = 2;
+                while (Shop::where('slug', $slug)->exists()) {
+                    $slug = $base.'-'.($suffix++);
+                }
                 Shop::create(['owner_id' => $user->id, 'name' => $data['shop_name'], 'slug' => $slug, 'phone' => $data['phone_number'], 'verification_status' => 'pending', 'verified' => false]);
             }
+
             return $user;
         });
         Auth::login($user);
@@ -71,7 +76,10 @@ class AuthController extends Controller
     {
         $data = $request->validate(['email' => ['required', 'email']]);
         $status = PasswordBroker::sendResetLink(['email' => $data['email']]);
-        if ($status !== PasswordBroker::RESET_LINK_SENT) return back()->withErrors(['email' => __($status)]);
+        if ($status !== PasswordBroker::RESET_LINK_SENT) {
+            return back()->withErrors(['email' => __($status)]);
+        }
+
         return back()->with('success', 'Password reset link sent. Check your email.');
     }
 
@@ -84,9 +92,21 @@ class AuthController extends Controller
         return redirect('/');
     }
 
+    public function showVerifyPhone(): Response
+    {
+        $user = Auth::user();
+
+        return Inertia::render('Auth/VerifyPhone', ['user' => [
+            'name' => $user->name,
+            'phone_number' => $user->phone_number,
+            'phone_verified' => (bool) $user->phone_verified,
+        ]]);
+    }
+
     public function showProfileCompletion(): Response
     {
         $user = Auth::user();
+
         return Inertia::render('Auth/ProfileComplete', ['user' => [
             'name' => $user->name,
             'region' => $user->region,
@@ -149,12 +169,14 @@ class AuthController extends Controller
         }
         if ($driver === 'log' && ! $exposeCode && app()->environment('production')) {
             $challenge->delete();
+
             return back()->withErrors(['phone_number' => 'Phone verification is not configured yet. Please contact support.']);
         }
         $response = back()->with('success', $exposeCode ? 'Demo verification code generated. Enter it below to verify this phone number.' : 'Verification code sent. Enter the code from your SMS or verification provider.')->with('otp_challenge_id', $challenge->id);
         if ($exposeCode) {
             $response->with('otp_code', $code);
         }
+
         return $response;
     }
 

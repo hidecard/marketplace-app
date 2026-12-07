@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Web;
 
 use App\Http\Controllers\Controller;
+use App\Models\Order;
 use App\Models\Product;
 use App\Models\Review;
 use Illuminate\Http\RedirectResponse;
@@ -31,6 +32,27 @@ class ReviewController extends Controller
         }
 
         return Inertia::render('Reviews/Index', ['reviews' => $reviews, 'eligibleProducts' => $eligibleProducts, 'selectedProductId' => $selectedProductId]);
+    }
+
+    public function storeForOrder(Request $request, Order $order): RedirectResponse
+    {
+        abort_unless((int) $order->buyer_id === (int) $request->user()->id, 403);
+        abort_unless(in_array($order->status, ['delivered', 'completed'], true), 403);
+        $data = $request->validate([
+            'product_id' => ['required', 'integer', 'exists:products,id'],
+            'rating' => ['required', 'integer', 'min:1', 'max:5'],
+            'body' => ['nullable', 'string', 'max:2000'],
+        ]);
+        $product = Product::findOrFail($data['product_id']);
+        abort_unless($order->items()->where('product_id', $product->id)->exists(), 403);
+        abort_if(Review::where('user_id', $request->user()->id)->where('product_id', $product->id)->exists(), 422, 'You already reviewed this product.');
+        $review = ['order_id' => $order->id, 'user_id' => $request->user()->id, 'product_id' => $product->id, 'shop_id' => $product->shop_id, 'rating' => $data['rating'], 'body' => $data['body'] ?? null, 'is_visible' => true];
+        if (Schema::hasColumn('reviews', 'buyer_id')) {
+            $review['buyer_id'] = $request->user()->id;
+        }
+        Review::create($review);
+
+        return back()->with('success', 'Review submitted.');
     }
 
     public function store(Request $request, Product $product): RedirectResponse

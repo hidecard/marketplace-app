@@ -18,4 +18,9 @@ class InventoryMovement extends Model
     {
         return $this->belongsTo(Product::class);
     }
+
+    public function actor(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'actor_id');
+    }
 }
