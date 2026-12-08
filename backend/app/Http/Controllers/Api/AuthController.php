@@ -204,11 +204,16 @@ class AuthController extends Controller
             }
         }
 
-        PhoneOtp::createOtp($phoneNumber, $purpose);
+        $otp = PhoneOtp::createOtp($phoneNumber, $purpose);
 
         // TODO: Integrate with SMS provider (e.g., Twilio, Vonage, or local Myanmar SMS gateway)
-        // The code is never returned in the response: in development it is
-        // available only server-side (log / database), never to the client.
+        // The code is never returned in the response and never stored in the
+        // database (only its bcrypt hash is). In local/testing it is logged
+        // so developers can complete the flow without an SMS provider.
+        if (app()->environment('local', 'testing')) {
+            Log::info('Phone OTP generated for local development', ['phone_number' => $phoneNumber, 'code' => $otp->plainCode]);
+        }
+
         return response()->json([
             'message' => 'OTP sent successfully.',
             'expires_in' => 600, // 10 minutes in seconds

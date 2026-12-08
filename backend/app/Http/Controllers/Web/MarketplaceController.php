@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Web;
 
 use App\Http\Controllers\Controller;
+use App\Models\Banner;
 use App\Models\Category;
 use App\Models\Favorite;
 use App\Models\MarketplaceNotification;
@@ -24,10 +25,19 @@ class MarketplaceController extends Controller
     public function home(): Response
     {
         if (! Schema::hasTable('categories') || ! Schema::hasTable('products') || ! Schema::hasTable('shops')) {
-            return Inertia::render('Home', ['categories' => [], 'featuredProducts' => [], 'recentProducts' => [], 'verifiedShops' => []]);
+            return Inertia::render('Home', ['categories' => [], 'featuredProducts' => [], 'recentProducts' => [], 'verifiedShops' => [], 'banners' => []]);
         }
 
+        $banners = Schema::hasTable('banners')
+            ? Banner::where('is_active', true)
+                ->where(fn ($q) => $q->whereNull('starts_at')->orWhere('starts_at', '<=', now()))
+                ->where(fn ($q) => $q->whereNull('ends_at')->orWhere('ends_at', '>=', now()))
+                ->orderBy('sort_order')->latest()->limit(5)
+                ->get(['id', 'title', 'image_url', 'target_url'])
+            : collect();
+
         return Inertia::render('Home', [
+            'banners' => $banners,
             'categories' => Category::where('is_active', true)->orderBy('sort_order')->orderBy('name')->limit(8)->get(['name', 'slug', 'icon_url']),
             'featuredProducts' => $this->withImageUrls(Product::where('status', 'active')->where(fn ($q) => $q->whereDoesntHave('shop')->orWhereHas('shop', fn ($s) => $s->where('status', '!=', 'suspended')))->where('is_featured', true)->with('shop:id,name,slug,verified')->latest()->limit(10)->get()),
             'recentProducts' => $this->withImageUrls(Product::where('status', 'active')->where(fn ($q) => $q->whereDoesntHave('shop')->orWhereHas('shop', fn ($s) => $s->where('status', '!=', 'suspended')))->with('shop:id,name,slug,verified')->latest()->limit(12)->get()),

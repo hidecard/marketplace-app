@@ -4,6 +4,8 @@ namespace App\Http\Controllers\Web;
 
 use App\Http\Controllers\Controller;
 use App\Models\Address;
+use App\Models\Coupon;
+use App\Models\CouponRedemption;
 use App\Models\DeliveryFee;
 use App\Models\Order;
 use App\Models\Product;
@@ -76,7 +78,8 @@ class CartController extends Controller
 
     public function placeOrder(Request $request): RedirectResponse
     {
-        $data = $request->validate(['name' => ['nullable', 'string', 'max:120'], 'phone' => ['nullable', 'string', 'max:30'], 'address' => ['nullable', 'string', 'max:1000'], 'address_id' => ['nullable', 'integer', Rule::exists('addresses', 'id')->where('user_id', $request->user()->id)], 'payment_method' => ['required', 'in:cod'], 'idempotency_key' => ['nullable', 'string', 'max:100', 'regex:/^[A-Za-z0-9._:-]+$/']]);
+        $data = $request->validate(['name' => ['nullable', 'string', 'max:120'], 'phone' => ['nullable', 'string', 'max:30'], 'address' => ['nullable', 'string', 'max:1000'], 'address_id' => ['nullable', 'integer', Rule::exists('addresses', 'id')->where('user_id', $request->user()->id)], 'coupon_code' => ['nullable', 'string', 'max:50'], 'payment_method' => ['required', 'in:cod'], 'idempotency_key' => ['nullable', 'string', 'max:100', 'regex:/^[A-Za-z0-9._:-]+$/']]);
+        $couponCode = $data['coupon_code'] ?? null;
         if ($data['address_id'] ?? null) {
             $saved = Address::where('user_id', $request->user()->id)->findOrFail($data['address_id']);
             $data = ['name' => $saved->recipient_name, 'phone' => $saved->phone, 'address' => trim($saved->address.', '.$saved->city.' '.$saved->region), 'payment_method' => $data['payment_method']];
@@ -93,7 +96,7 @@ class CartController extends Controller
         } $cart = $request->session()->get('cart', []);
         abort_if(empty($cart), 422, 'Your cart is empty.');
         try {
-            $order = DB::transaction(function () use ($cart, $data, $request, $idempotencyKey): Order {
+            $order = DB::transaction(function () use ($cart, $data, $request, $idempotencyKey, $couponCode): Order {
                 $products = [];
                 foreach ($cart as $id => $qty) {
                     $product = Product::query()->lockForUpdate()->findOrFail($id);
@@ -113,12 +116,29 @@ class CartController extends Controller
                     $subtotal += (float) $product->price * $qty;
                     $product->decrement('stock', $qty);
                 } $deliveryFee = DeliveryFee::getApplicableFee($subtotal);
-                $order = Order::create(['order_number' => 'ORD-'.strtoupper(Str::random(10)), 'buyer_id' => $request->user()->id, 'seller_id' => $sellerIds->first(), 'shop_id' => $products[0][0]->shop_id, 'subtotal' => $subtotal, 'delivery_fee' => $deliveryFee, 'discount' => 0, 'total' => $subtotal + $deliveryFee, 'payment_method' => $data['payment_method'], 'status' => 'pending', 'delivery_address' => Arr::except($data, ['payment_method']), 'idempotency_key' => $idempotencyKey]);
+                $discount = 0;
+                $coupon = null;
+                if (! empty($couponCode)) {
+                    $coupon = Coupon::where('code', $couponCode)->first();
+                    if (! $coupon) {
+                        throw ValidationException::withMessages(['coupon_code' => ['Invalid coupon code.']]);
+                    }
+                    [$valid, $message] = $coupon->isValidForOrder($subtotal, $request->user()->id);
+                    if (! $valid) {
+                        throw ValidationException::withMessages(['coupon_code' => [$message]]);
+                    }
+                    $discount = $coupon->calculateDiscount($subtotal);
+                }
+                $order = Order::create(['order_number' => 'ORD-'.strtoupper(Str::random(10)), 'buyer_id' => $request->user()->id, 'seller_id' => $sellerIds->first(), 'shop_id' => $products[0][0]->shop_id, 'subtotal' => $subtotal, 'delivery_fee' => $deliveryFee, 'discount' => $discount, 'total' => $subtotal + $deliveryFee - $discount, 'payment_method' => $data['payment_method'], 'status' => 'pending', 'delivery_address' => Arr::except($data, ['payment_method']), 'idempotency_key' => $idempotencyKey, 'coupon_id' => $coupon?->id]);
                 foreach ($products as [$product, $qty]) {
                     $order->items()->create(['product_id' => $product->id, 'quantity' => $qty, 'unit_price' => $product->price, 'line_total' => (float) $product->price * $qty]);
                 }
+                if ($coupon && $discount > 0) {
+                    CouponRedemption::create(['coupon_id' => $coupon->id, 'user_id' => $request->user()->id, 'order_id' => $order->id, 'discount_amount' => $discount]);
+                    $coupon->increment('used_count');
+                }
 
-return $order;
+                return $order;
             });
         } catch (QueryException $e) {
             $existing = $request->filled('idempotency_key') ? Order::where('buyer_id', $request->user()->id)->where('idempotency_key', $idempotencyKey)->first() : null;

@@ -54,24 +54,25 @@ type CouponFormProps = {
 };
 
 function CouponFields({ data, errors, setData }: CouponFormProps) {
+    const [locale] = useLocale();
     const input = 'rounded-lg border-gray-300 text-sm';
     const set = (key: keyof CouponForm) => (event: { target: { value: string } }) => setData(key, event.target.value);
     return <>
-        <input required placeholder="Code (e.g. WELCOME10)" value={data.code} onChange={set('code')} className={input} />
-        <input required placeholder="Name" value={data.name} onChange={set('name')} className={input} />
-        <input placeholder="Description (optional)" value={data.description} onChange={set('description')} className={`${input} md:col-span-2`} />
-        <select value={data.type} onChange={(event) => setData('type', event.target.value)} className={input} aria-label="Discount type">
-            <option value="percentage">Percentage %</option>
-            <option value="fixed">Fixed amount (MMK)</option>
+        <input required placeholder={t(locale, 'couponCodeExample')} value={data.code} onChange={set('code')} className={input} />
+        <input required placeholder={t(locale, 'name')} value={data.name} onChange={set('name')} className={input} />
+        <input placeholder={t(locale, 'descriptionOptional')} value={data.description} onChange={set('description')} className={`${input} md:col-span-2`} />
+        <select value={data.type} onChange={(event) => setData('type', event.target.value)} className={input} aria-label={t(locale, 'discountType')}>
+            <option value="percentage">{t(locale, 'percentageOption')}</option>
+            <option value="fixed">{t(locale, 'fixedAmountOption')}</option>
         </select>
-        <input required type="number" min="0" step="0.01" placeholder="Value" value={data.value} onChange={set('value')} className={input} />
-        <input type="number" min="0" step="0.01" placeholder="Min order amount (optional)" value={data.min_order_amount} onChange={set('min_order_amount')} className={input} />
-        <input type="number" min="0" step="0.01" placeholder="Max discount (optional)" value={data.max_discount_amount} onChange={set('max_discount_amount')} className={input} />
-        <input type="number" min="1" placeholder="Usage limit (optional)" value={data.usage_limit} onChange={set('usage_limit')} className={input} />
-        <input type="number" min="1" placeholder="Per-user limit (optional)" value={data.per_user_limit} onChange={set('per_user_limit')} className={input} />
-        <label className="flex flex-col gap-1 text-xs font-semibold text-gray-500">Starts at<input type="date" value={data.starts_at} onChange={set('starts_at')} className={input} /></label>
-        <label className="flex flex-col gap-1 text-xs font-semibold text-gray-500">Expires at<input type="date" value={data.expires_at} onChange={set('expires_at')} className={input} /></label>
-        <label className="flex items-center gap-2 text-sm font-semibold text-gray-700"><input type="checkbox" checked={data.is_active} onChange={(event) => setData('is_active', event.target.checked)} className="rounded border-gray-300" />Active</label>
+        <input required type="number" min="0" step="0.01" placeholder={t(locale, 'valueLabel')} value={data.value} onChange={set('value')} className={input} />
+        <input type="number" min="0" step="0.01" placeholder={t(locale, 'minOrderAmountOptional')} value={data.min_order_amount} onChange={set('min_order_amount')} className={input} />
+        <input type="number" min="0" step="0.01" placeholder={t(locale, 'maxDiscountOptional')} value={data.max_discount_amount} onChange={set('max_discount_amount')} className={input} />
+        <input type="number" min="1" placeholder={t(locale, 'usageLimitOptional')} value={data.usage_limit} onChange={set('usage_limit')} className={input} />
+        <input type="number" min="1" placeholder={t(locale, 'perUserLimitOptional')} value={data.per_user_limit} onChange={set('per_user_limit')} className={input} />
+        <label className="flex flex-col gap-1 text-xs font-semibold text-gray-500">{t(locale, 'startsAt')}<input type="date" value={data.starts_at} onChange={set('starts_at')} className={input} /></label>
+        <label className="flex flex-col gap-1 text-xs font-semibold text-gray-500">{t(locale, 'expiresAt')}<input type="date" value={data.expires_at} onChange={set('expires_at')} className={input} /></label>
+        <label className="flex items-center gap-2 text-sm font-semibold text-gray-700"><input type="checkbox" checked={data.is_active} onChange={(event) => setData('is_active', event.target.checked)} className="rounded border-gray-300" />{t(locale, 'active')}</label>
         {Object.values(errors).map((error) => <p key={error} className="text-sm text-red-600 md:col-span-2">{error}</p>)}
     </>;
 }
@@ -119,17 +120,17 @@ export default function AdminCoupons() {
     };
 
     const remove = (coupon: Coupon) => {
-        if (window.confirm(`Delete coupon ${coupon.code}?`)) router.delete(`/admin/coupons/${coupon.id}`);
+        if (window.confirm(`${t(locale, 'deleteCoupon')} ${coupon.code}?`)) router.delete(`/admin/coupons/${coupon.id}`);
     };
 
     return <AdminLayout title={t(locale, 'coupons')}><section className="mx-auto max-w-7xl">
         <p className="text-xs font-black uppercase tracking-[0.18em] text-primary-700">{t(locale, 'adminControl')}</p>
         <h1 className="mt-2 text-3xl font-black tracking-tight text-gray-950">{t(locale, 'coupons')}</h1>
-        <p className="mt-2 max-w-2xl text-sm text-gray-500">Create discount coupons, edit their terms, or deactivate them.</p>
+        <p className="mt-2 max-w-2xl text-sm text-gray-500">{t(locale, 'couponIntro')}</p>
         {flash && <div className="mt-5 flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-sm font-medium text-emerald-800"><ShieldCheck size={17} />{flash}</div>}
         <form onSubmit={submitCreate} className="mt-6 grid gap-3 rounded-2xl bg-white p-5 shadow-sm ring-1 ring-gray-100 md:grid-cols-2">
             <CouponFields data={form.data} errors={form.errors} setData={(key, value) => form.setData(key, value as never)} />
-            <button disabled={form.processing} className="rounded-xl bg-primary-600 px-4 py-2.5 text-sm font-bold text-white hover:bg-primary-700 disabled:opacity-50 md:col-span-2">Create coupon</button>
+            <button disabled={form.processing} className="rounded-xl bg-primary-600 px-4 py-2.5 text-sm font-bold text-white hover:bg-primary-700 disabled:opacity-50 md:col-span-2">{t(locale, 'createCoupon')}</button>
         </form>
         <div className="mt-6 space-y-3">
             {coupons.map((coupon) => <article key={coupon.id} className="rounded-2xl bg-white p-5 shadow-sm ring-1 ring-gray-100">
@@ -139,31 +140,31 @@ export default function AdminCoupons() {
                         <div>
                             <p className="font-bold text-gray-900">{coupon.code} <span className="font-normal text-gray-500">· {coupon.name}</span></p>
                             <p className="mt-0.5 text-sm text-gray-500">
-                                {coupon.type === 'percentage' ? `${coupon.value}% off` : `${coupon.value} MMK off`}
-                                {coupon.min_order_amount ? ` · min ${coupon.min_order_amount} MMK` : ''}
-                                {` · used ${coupon.used_count}${coupon.usage_limit ? `/${coupon.usage_limit}` : ''}`}
-                                {coupon.expires_at ? ` · expires ${toDateInput(coupon.expires_at)}` : ''}
+                                {coupon.type === 'percentage' ? `${coupon.value}% ${t(locale, 'offWord')}` : `${coupon.value} ${t(locale, 'mmkOff')}`}
+                                {coupon.min_order_amount ? ` · ${t(locale, 'minWord')} ${coupon.min_order_amount} MMK` : ''}
+                                {` · ${t(locale, 'usedWord')} ${coupon.used_count}${coupon.usage_limit ? `/${coupon.usage_limit}` : ''}`}
+                                {coupon.expires_at ? ` · ${t(locale, 'expiresWord')} ${toDateInput(coupon.expires_at)}` : ''}
                             </p>
                         </div>
                     </div>
                     <div className="flex flex-wrap items-center gap-2">
-                        <span className={`rounded-full px-2.5 py-1 text-xs font-bold ${coupon.is_active ? 'bg-emerald-50 text-emerald-700' : 'bg-gray-100 text-gray-600'}`}>{coupon.is_active ? 'Active' : 'Inactive'}</span>
+                        <span className={`rounded-full px-2.5 py-1 text-xs font-bold ${coupon.is_active ? 'bg-emerald-50 text-emerald-700' : 'bg-gray-100 text-gray-600'}`}>{coupon.is_active ? t(locale, 'active') : t(locale, 'inactive')}</span>
                         {editingId !== coupon.id && <>
-                            <button onClick={() => startEdit(coupon)} className="rounded-lg border border-gray-200 bg-white px-2.5 py-1.5 text-xs font-bold text-gray-600 hover:border-primary-200 hover:text-primary-700">Edit</button>
-                            {coupon.is_active && <button onClick={() => deactivate(coupon)} className="rounded-lg border border-gray-200 bg-white px-2.5 py-1.5 text-xs font-bold text-gray-600 hover:border-amber-200 hover:text-amber-700">Deactivate</button>}
-                            <button onClick={() => remove(coupon)} className="rounded-lg border border-gray-200 bg-white px-2.5 py-1.5 text-xs font-bold text-gray-600 hover:border-red-200 hover:text-red-700">Delete</button>
+                            <button onClick={() => startEdit(coupon)} className="rounded-lg border border-gray-200 bg-white px-2.5 py-1.5 text-xs font-bold text-gray-600 hover:border-primary-200 hover:text-primary-700">{t(locale, 'edit')}</button>
+                            {coupon.is_active && <button onClick={() => deactivate(coupon)} className="rounded-lg border border-gray-200 bg-white px-2.5 py-1.5 text-xs font-bold text-gray-600 hover:border-amber-200 hover:text-amber-700">{t(locale, 'deactivate')}</button>}
+                            <button onClick={() => remove(coupon)} className="rounded-lg border border-gray-200 bg-white px-2.5 py-1.5 text-xs font-bold text-gray-600 hover:border-red-200 hover:text-red-700">{t(locale, 'delete')}</button>
                         </>}
                     </div>
                 </div>
                 {editingId === coupon.id && <form onSubmit={submitEdit} className="mt-4 grid gap-3 border-t border-gray-100 pt-4 md:grid-cols-2">
                     <CouponFields data={editForm.data} errors={editForm.errors} setData={(key, value) => editForm.setData(key, value as never)} />
                     <div className="flex gap-2 md:col-span-2">
-                        <button disabled={editForm.processing} className="rounded-xl bg-primary-600 px-4 py-2.5 text-sm font-bold text-white hover:bg-primary-700 disabled:opacity-50">Save changes</button>
-                        <button type="button" onClick={() => setEditingId(null)} className="rounded-xl border border-gray-200 px-4 py-2.5 text-sm font-bold text-gray-600">Cancel</button>
+                        <button disabled={editForm.processing} className="rounded-xl bg-primary-600 px-4 py-2.5 text-sm font-bold text-white hover:bg-primary-700 disabled:opacity-50">{t(locale, 'saveChanges')}</button>
+                        <button type="button" onClick={() => setEditingId(null)} className="rounded-xl border border-gray-200 px-4 py-2.5 text-sm font-bold text-gray-600">{t(locale, 'cancel')}</button>
                     </div>
                 </form>}
             </article>)}
-            {coupons.length === 0 && <div className="rounded-2xl bg-white p-14 text-center shadow-sm ring-1 ring-gray-100"><Tag className="mx-auto text-gray-300" size={42} /><p className="mt-4 font-bold text-gray-900">No coupons yet</p><p className="mt-1 text-sm text-gray-500">Create your first coupon with the form above.</p></div>}
+            {coupons.length === 0 && <div className="rounded-2xl bg-white p-14 text-center shadow-sm ring-1 ring-gray-100"><Tag className="mx-auto text-gray-300" size={42} /><p className="mt-4 font-bold text-gray-900">{t(locale, 'noCouponsYet')}</p><p className="mt-1 text-sm text-gray-500">{t(locale, 'createFirstCouponHint')}</p></div>}
         </div>
     </section></AdminLayout>;
 }

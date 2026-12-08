@@ -3,12 +3,13 @@
 namespace Tests\Feature;
 
 use App\Models\Address;
+use App\Models\Coupon;
 use App\Models\DeliveryFee;
 use App\Models\Order;
 use App\Models\Product;
 use App\Models\User;
-use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Foundation\Http\Middleware\PreventRequestForgery;
+use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
 class WebCheckoutPaymentTest extends TestCase
@@ -78,6 +79,65 @@ class WebCheckoutPaymentTest extends TestCase
 
         $this->assertSame(2, $product->fresh()->stock);
         $this->assertDatabaseCount('orders', 0);
+    }
+
+    public function test_web_checkout_applies_a_valid_coupon_and_records_redemption(): void
+    {
+        $buyer = User::factory()->create(['role' => User::ROLE_USER]);
+        $seller = User::factory()->create(['role' => User::ROLE_SELLER]);
+        $product = Product::create([
+            'seller_id' => $seller->id,
+            'name' => 'Coupon Product',
+            'slug' => 'coupon-product',
+            'price' => 1000,
+            'stock' => 4,
+            'condition' => 'new',
+            'status' => 'active',
+        ]);
+        DeliveryFee::create(['name' => 'Standard', 'amount' => 1500, 'free_shipping_threshold' => 5000, 'is_active' => true]);
+        $coupon = Coupon::create(['code' => 'SAVE10', 'name' => 'Save 10', 'type' => 'percentage', 'value' => 10, 'is_active' => true]);
+
+        $response = $this->actingAs($buyer)->withSession(['cart' => [$product->id => 2]])->post('/checkout', [
+            'name' => 'Buyer',
+            'phone' => '09123456789',
+            'address' => 'Yangon',
+            'coupon_code' => 'SAVE10',
+            'payment_method' => 'cod',
+        ]);
+        $order = Order::query()->latest('id')->first();
+        $response->assertRedirect('/orders/'.$order->id);
+        $this->assertSame('200.00', $order->discount);
+        $this->assertSame('3300.00', $order->total);
+        $this->assertSame($coupon->id, $order->coupon_id);
+        $this->assertSame(1, $coupon->fresh()->used_count);
+        $this->assertDatabaseHas('coupon_redemptions', ['coupon_id' => $coupon->id, 'user_id' => $buyer->id, 'order_id' => $order->id, 'discount_amount' => 200]);
+    }
+
+    public function test_web_checkout_rejects_an_invalid_coupon_without_creating_an_order(): void
+    {
+        $buyer = User::factory()->create(['role' => User::ROLE_USER]);
+        $seller = User::factory()->create(['role' => User::ROLE_SELLER]);
+        $product = Product::create([
+            'seller_id' => $seller->id,
+            'name' => 'Bad Coupon Product',
+            'slug' => 'bad-coupon-product',
+            'price' => 1000,
+            'stock' => 4,
+            'condition' => 'new',
+            'status' => 'active',
+        ]);
+        DeliveryFee::create(['name' => 'Standard', 'amount' => 1500, 'free_shipping_threshold' => 5000, 'is_active' => true]);
+
+        $this->actingAs($buyer)->withSession(['cart' => [$product->id => 1]])->post('/checkout', [
+            'name' => 'Buyer',
+            'phone' => '09123456789',
+            'address' => 'Yangon',
+            'coupon_code' => 'NOPE',
+            'payment_method' => 'cod',
+        ])->assertSessionHasErrors('coupon_code');
+
+        $this->assertDatabaseCount('orders', 0);
+        $this->assertSame(4, $product->fresh()->stock);
     }
 
     public function test_checkout_rejects_products_from_multiple_sellers_without_changing_stock(): void
