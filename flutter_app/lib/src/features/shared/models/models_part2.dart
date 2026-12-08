@@ -24,6 +24,20 @@ class Category {
         parentId: m['parentId'] as String?,
         order: m['order'] as int? ?? 0,
       );
+
+  /// Parse a Laravel category: `icon_url` → [icon], `parent_id` →
+  /// [parentId], `sort_order` → [order]. (`is_active` is always true in
+  /// list responses — the server filters inactive categories out.)
+  factory Category.fromJson(Map<String, dynamic> m) => Category(
+        id: laravelIdFromJson(m['id']),
+        name: m['name'] as String? ?? '',
+        slug: m['slug'] as String? ?? '',
+        icon: m['icon_url'] as String?,
+        parentId: m['parent_id'] == null
+            ? null
+            : laravelIdFromJson(m['parent_id']),
+        order: laravelIntFromJson(m['sort_order']),
+      );
   Map<String, dynamic> toMap() => {
         'name': name,
         'slug': slug,
@@ -208,6 +222,27 @@ class OrderItem {
         quantity: m['quantity'] as int? ?? 1,
         subtotal: (m['subtotal'] as num?)?.toDouble() ?? 0,
       );
+
+  /// Parse a Laravel order item: `unit_price` → [price] (decimal
+  /// string), `line_total` → [subtotal]. The nested `product` object
+  /// (when eager-loaded) supplies [title] (`name`, falling back to
+  /// `title`) and [image] (first entry of its `images` array).
+  factory OrderItem.fromJson(Map<String, dynamic> m) {
+    final product = m['product'];
+    final productMap = product is Map<String, dynamic> ? product : null;
+    final images = laravelStringListFromJson(productMap?['images']);
+    return OrderItem(
+      productId: laravelIdFromJson(m['product_id']),
+      title: (productMap?['name'] as String?) ??
+          (productMap?['title'] as String?) ??
+          (m['title'] as String?) ??
+          '',
+      image: images.isEmpty ? '' : images.first,
+      price: laravelDoubleFromJson(m['unit_price']),
+      quantity: laravelIntFromJson(m['quantity'], 1),
+      subtotal: laravelDoubleFromJson(m['line_total']),
+    );
+  }
   Map<String, dynamic> toMap() => {
         'productId': productId,
         'title': title,
@@ -280,6 +315,42 @@ class Order {
         createdAt: (m['createdAt'] as Timestamp?)?.toDate(),
         updatedAt: (m['updatedAt'] as Timestamp?)?.toDate(),
       );
+
+  /// Parse a Laravel order: integer ids → String, money fields are
+  /// decimal strings, and the shipping address is the
+  /// `delivery_address` object (`{name, phone, address}`) mapped onto
+  /// [Address]. Laravel has no `payment_status` or `note` column on
+  /// orders (those stay pending / null) and no `rejected` status — the
+  /// server status set is `pending|confirmed|preparing|shipped|
+  /// out_for_delivery|delivered|completed|cancelled`.
+  factory Order.fromJson(Map<String, dynamic> m) {
+    final address = m['delivery_address'];
+    return Order(
+      id: laravelIdFromJson(m['id']),
+      orderNumber: m['order_number'] as String? ?? '',
+      buyerId: laravelIdFromJson(m['buyer_id']),
+      shopId: laravelIdFromJson(m['shop_id']),
+      items: (m['items'] as List?)
+              ?.whereType<Map<String, dynamic>>()
+              .map(OrderItem.fromJson)
+              .toList() ??
+          const [],
+      subtotal: laravelDoubleFromJson(m['subtotal']),
+      deliveryFee: laravelDoubleFromJson(m['delivery_fee']),
+      discount: laravelDoubleFromJson(m['discount']),
+      total: laravelDoubleFromJson(m['total']),
+      paymentMethod: paymentMethodFromString(m['payment_method'] as String?),
+      paymentStatus: PaymentStatus.pending,
+      status: orderStatusFromString(m['status'] as String?),
+      shippingAddress: address is Map<String, dynamic>
+          ? Address.fromJson(address)
+          : Address(id: 'shipping'),
+      note: null,
+      codRejectionCount: laravelIntFromJson(m['cod_rejection_count']),
+      createdAt: laravelDateFromJson(m['created_at']),
+      updatedAt: laravelDateFromJson(m['updated_at']),
+    );
+  }
 
   Map<String, dynamic> toMap() => {
         'orderNumber': orderNumber,
@@ -508,6 +579,19 @@ class ChatMessage {
         read: m['read'] as bool? ?? false,
         createdAt: (m['createdAt'] as Timestamp?)?.toDate(),
       );
+
+  /// Parse a Laravel message: `conversation_id` → [chatId], `body` →
+  /// [content], `read` is `read_at != null`. Laravel messages are text
+  /// only — there is no `type` column, so [type] is always text.
+  factory ChatMessage.fromJson(Map<String, dynamic> m) => ChatMessage(
+        id: laravelIdFromJson(m['id']),
+        chatId: laravelIdFromJson(m['conversation_id']),
+        senderId: laravelIdFromJson(m['sender_id']),
+        content: m['body'] as String? ?? '',
+        type: MessageType.text,
+        read: m['read_at'] != null,
+        createdAt: laravelDateFromJson(m['created_at']),
+      );
   Map<String, dynamic> toMap() => {
         'chatId': chatId,
         'senderId': senderId,
@@ -557,6 +641,32 @@ class Chat {
             ? Map<String, dynamic>.from(m['typing'] as Map)
             : null,
         readBy: (m['readBy'] as List?)?.map((e) => e.toString()).toList() ?? const [],
+      );
+
+  /// Parse a Laravel conversation: participants are the two integer
+  /// columns `participant_one_id` / `participant_two_id` (not a list),
+  /// `order_id` / `product_id` / `shop_id` are the context. Laravel has
+  /// no `last_message` text, no `last_message_by`, no typing indicator
+  /// and no `read_by` list — those stay null / empty (only
+  /// `last_message_at` and `messages_count` exist server-side).
+  factory Chat.fromJson(Map<String, dynamic> m) => Chat(
+        id: laravelIdFromJson(m['id']),
+        participants: [
+          laravelIdFromJson(m['participant_one_id']),
+          laravelIdFromJson(m['participant_two_id']),
+        ].where((id) => id.isNotEmpty).toList(growable: false),
+        productId: m['product_id'] == null
+            ? null
+            : laravelIdFromJson(m['product_id']),
+        orderId: m['order_id'] == null
+            ? null
+            : laravelIdFromJson(m['order_id']),
+        lastMessage: null,
+        lastMessageAt: laravelDateFromJson(m['last_message_at']),
+        lastMessageBy: null,
+        createdAt: laravelDateFromJson(m['created_at']),
+        typing: null,
+        readBy: const [],
       );
   Map<String, dynamic> toMap() => {
         'participants': participants,

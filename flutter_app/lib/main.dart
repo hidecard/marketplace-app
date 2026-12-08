@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
+import 'package:marketplace_app/l10n/gen/app_localizations.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_app_check/firebase_app_check.dart';
@@ -22,20 +24,27 @@ import 'src/core/router/app_router.dart';
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
 
+  // Firebase still backs chat/offline-era features that have not moved to
+  // the Laravel API yet (see FLUTTER_API_CONTRACT.md). If Firebase is
+  // unavailable (no config, no Play Integrity provider, no network), the
+  // app must still start — Laravel auth and browsing work without it.
   try {
     if (Firebase.apps.isEmpty) {
       await Firebase.initializeApp(
         options: DefaultFirebaseOptions.currentPlatform,
       );
     }
+    await FirebaseAppCheck.instance.activate(
+      androidProvider: AndroidProvider.playIntegrity,
+      appleProvider: AppleProvider.deviceCheck,
+    );
   } on FirebaseException catch (e) {
-    if (e.code != 'duplicate-app') rethrow;
+    if (e.code != 'duplicate-app') {
+      debugPrint('Firebase unavailable, continuing without it: $e');
+    }
+  } catch (e) {
+    debugPrint('Firebase unavailable, continuing without it: $e');
   }
-
-  await FirebaseAppCheck.instance.activate(
-    androidProvider: AndroidProvider.playIntegrity,
-    appleProvider: AppleProvider.deviceCheck,
-  );
 
   runApp(const MarketplaceApp());
 }
@@ -65,6 +74,20 @@ class MarketplaceApp extends StatelessWidget {
         debugShowCheckedModeBanner: false,
         theme: AppTheme.lightTheme,
         routerConfig: appRouter,
+        localizationsDelegates: const [
+          AppLocalizations.delegate,
+          GlobalMaterialLocalizations.delegate,
+          GlobalWidgetsLocalizations.delegate,
+          GlobalCupertinoLocalizations.delegate,
+        ],
+        supportedLocales: const [Locale('en'), Locale('my')],
+        localeResolutionCallback: (locale, supportedLocales) {
+          if (locale == null) return supportedLocales.first;
+          for (final supported in supportedLocales) {
+            if (supported.languageCode == locale.languageCode) return supported;
+          }
+          return supportedLocales.first;
+        },
       ),
     );
   }

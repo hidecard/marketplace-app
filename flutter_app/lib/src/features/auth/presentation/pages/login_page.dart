@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
+import '../../../../../l10n/gen/app_localizations.dart';
 import '../cubit/auth_cubit.dart';
 
 class LoginPage extends StatefulWidget {
@@ -34,7 +35,7 @@ class _LoginPageState extends State<LoginPage> {
   void _submit() {
     final auth = context.read<AuthCubit>();
     if (_mode == _AuthMode.phone) {
-      if (auth.state.verificationId == null) {
+      if (auth.state.pendingPhoneNumber == null) {
         auth.sendPhoneOtp(_phoneCtrl.text.trim());
       } else {
         auth.verifyPhoneOtp(_otpCtrl.text.trim());
@@ -48,16 +49,20 @@ class _LoginPageState extends State<LoginPage> {
         _nameCtrl.text.trim().isEmpty ? 'User' : _nameCtrl.text.trim(),
       );
     } else {
-      auth.signInWithEmailAndPassword(_emailCtrl.text.trim(), _passwordCtrl.text);
+      auth.signInWithEmailAndPassword(
+        _emailCtrl.text.trim(),
+        _passwordCtrl.text,
+      );
     }
   }
 
   void _forgotPassword() {
+    final l10n = AppLocalizations.of(context)!;
     final email = _emailCtrl.text.trim();
     if (email.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Enter your email above first')),
-      );
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(l10n.enterEmailFirst)));
       return;
     }
     context.read<AuthCubit>().sendPasswordReset(email);
@@ -65,13 +70,14 @@ class _LoginPageState extends State<LoginPage> {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
     return Scaffold(
       body: BlocConsumer<AuthCubit, AuthState>(
         listener: (context, state) {
           if (state.error != null) {
-            ScaffoldMessenger.of(context).showSnackBar(
-              SnackBar(content: Text(state.error!)),
-            );
+            ScaffoldMessenger.of(
+              context,
+            ).showSnackBar(SnackBar(content: Text(state.error!)));
           }
           if (state.isAuthenticated) {
             if (state.isAdmin) {
@@ -90,17 +96,32 @@ class _LoginPageState extends State<LoginPage> {
               child: Column(
                 children: [
                   const SizedBox(height: 60),
-                  const Icon(Icons.storefront, size: 80, color: Color(0xFF2563EB)),
+                  const Icon(
+                    Icons.storefront,
+                    size: 80,
+                    color: Color(0xFF2563EB),
+                  ),
                   const SizedBox(height: 24),
-                  const Text(
-                    'Marketplace',
-                    style: TextStyle(fontSize: 32, fontWeight: FontWeight.bold),
+                  Text(
+                    l10n.appTitle,
+                    style: const TextStyle(
+                      fontSize: 32,
+                      fontWeight: FontWeight.bold,
+                    ),
                   ),
                   const SizedBox(height: 24),
                   SegmentedButton<_AuthMode>(
-                    segments: const [
-                      ButtonSegment(value: _AuthMode.email, label: Text('Email'), icon: Icon(Icons.email_outlined)),
-                      ButtonSegment(value: _AuthMode.phone, label: Text('Phone'), icon: Icon(Icons.phone_outlined)),
+                    segments: [
+                      ButtonSegment(
+                        value: _AuthMode.email,
+                        label: Text(l10n.email),
+                        icon: const Icon(Icons.email_outlined),
+                      ),
+                      ButtonSegment(
+                        value: _AuthMode.phone,
+                        label: Text(l10n.phone),
+                        icon: const Icon(Icons.phone_outlined),
+                      ),
                     ],
                     selected: {_mode},
                     onSelectionChanged: (s) {
@@ -111,8 +132,10 @@ class _LoginPageState extends State<LoginPage> {
                     },
                   ),
                   const SizedBox(height: 24),
-                  if (_mode == _AuthMode.email) ..._buildEmailFields(state),
-                  if (_mode == _AuthMode.phone) ..._buildPhoneFields(state),
+                  if (_mode == _AuthMode.email)
+                    ..._buildEmailFields(state, l10n),
+                  if (_mode == _AuthMode.phone)
+                    ..._buildPhoneFields(state, l10n),
                   const SizedBox(height: 24),
                   SizedBox(
                     width: double.infinity,
@@ -127,8 +150,12 @@ class _LoginPageState extends State<LoginPage> {
                           ? const SizedBox(
                               width: 20,
                               height: 20,
-                              child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2))
-                          : Text(_submitLabel(state)),
+                              child: CircularProgressIndicator(
+                                color: Colors.white,
+                                strokeWidth: 2,
+                              ),
+                            )
+                          : Text(_submitLabel(state, l10n)),
                     ),
                   ),
                   if (_mode == _AuthMode.email) ...[
@@ -137,14 +164,17 @@ class _LoginPageState extends State<LoginPage> {
                       alignment: Alignment.centerRight,
                       child: TextButton(
                         onPressed: _forgotPassword,
-                        child: const Text('Forgot password?'),
+                        child: Text(l10n.forgotPassword),
                       ),
                     ),
                     TextButton(
-                      onPressed: () => setState(() => _isRegister = !_isRegister),
-                      child: Text(_isRegister
-                          ? 'Already have an account? Sign In'
-                          : "Don't have an account? Sign Up"),
+                      onPressed: () =>
+                          setState(() => _isRegister = !_isRegister),
+                      child: Text(
+                        _isRegister
+                            ? l10n.alreadyHaveAccount
+                            : l10n.dontHaveAccount,
+                      ),
                     ),
                   ],
                 ],
@@ -156,23 +186,23 @@ class _LoginPageState extends State<LoginPage> {
     );
   }
 
-  String _submitLabel(AuthState state) {
+  String _submitLabel(AuthState state, AppLocalizations l10n) {
     if (_mode == _AuthMode.phone) {
-      return state.verificationId == null ? 'Send OTP' : 'Verify OTP';
+      return state.pendingPhoneNumber == null ? l10n.sendOtp : l10n.verifyOtp;
     }
-    return _isRegister ? 'Sign Up' : 'Sign In';
+    return _isRegister ? l10n.signUp : l10n.login;
   }
 
-  List<Widget> _buildEmailFields(AuthState state) {
+  List<Widget> _buildEmailFields(AuthState state, AppLocalizations l10n) {
     return [
       if (_isRegister)
         Padding(
           padding: const EdgeInsets.only(bottom: 12),
           child: TextField(
             controller: _nameCtrl,
-            decoration: const InputDecoration(
-              labelText: 'Name',
-              prefixIcon: Icon(Icons.person_outlined),
+            decoration: InputDecoration(
+              labelText: l10n.name,
+              prefixIcon: const Icon(Icons.person_outlined),
             ),
           ),
         ),
@@ -180,33 +210,33 @@ class _LoginPageState extends State<LoginPage> {
         controller: _emailCtrl,
         keyboardType: TextInputType.emailAddress,
         autocorrect: false,
-        decoration: const InputDecoration(
-          labelText: 'Email',
-          prefixIcon: Icon(Icons.email_outlined),
+        decoration: InputDecoration(
+          labelText: l10n.email,
+          prefixIcon: const Icon(Icons.email_outlined),
         ),
       ),
       const SizedBox(height: 16),
       TextField(
         controller: _passwordCtrl,
         obscureText: true,
-        decoration: const InputDecoration(
-          labelText: 'Password',
-          prefixIcon: Icon(Icons.lock_outlined),
+        decoration: InputDecoration(
+          labelText: l10n.password,
+          prefixIcon: const Icon(Icons.lock_outlined),
         ),
       ),
     ];
   }
 
-  List<Widget> _buildPhoneFields(AuthState state) {
-    final otpSent = state.verificationId != null;
+  List<Widget> _buildPhoneFields(AuthState state, AppLocalizations l10n) {
+    final otpSent = state.pendingPhoneNumber != null;
     return [
       TextField(
         controller: _phoneCtrl,
         keyboardType: TextInputType.phone,
         enabled: !otpSent,
-        decoration: const InputDecoration(
-          labelText: 'Phone number',
-          prefixIcon: Icon(Icons.phone_outlined),
+        decoration: InputDecoration(
+          labelText: l10n.phone,
+          prefixIcon: const Icon(Icons.phone_outlined),
           hintText: '+95...',
         ),
       ),
@@ -216,16 +246,17 @@ class _LoginPageState extends State<LoginPage> {
           controller: _otpCtrl,
           keyboardType: TextInputType.number,
           maxLength: 6,
-          decoration: const InputDecoration(
-            labelText: '6-digit code',
-            prefixIcon: Icon(Icons.sms_outlined),
+          decoration: InputDecoration(
+            labelText: l10n.sixDigitCode,
+            prefixIcon: const Icon(Icons.sms_outlined),
           ),
         ),
         Align(
           alignment: Alignment.centerRight,
           child: TextButton(
-            onPressed: () => context.read<AuthCubit>().sendPhoneOtp(_phoneCtrl.text.trim()),
-            child: const Text('Resend code'),
+            onPressed: () =>
+                context.read<AuthCubit>().sendPhoneOtp(_phoneCtrl.text.trim()),
+            child: Text(l10n.resendCode),
           ),
         ),
       ],

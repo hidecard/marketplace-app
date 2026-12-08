@@ -1,29 +1,33 @@
-import 'dart:async';
-
 import 'package:bloc/bloc.dart';
 import 'package:equatable/equatable.dart';
-import 'package:firebase_auth/firebase_auth.dart' as auth;
-import '../../../shared/models/models.dart';
-import '../../../shared/services/firestore_service.dart';
 
+import '../../../../core/api/laravel_api_client.dart';
+import '../../../../core/api/laravel_auth_service.dart';
+import '../../../../core/api/laravel_catalog_service.dart';
+import '../../../shared/models/models.dart';
+
+/// Authentication state.
+///
+/// Auth is served by the Laravel API (Sanctum Bearer token, hashed
+/// PhoneOtp codes — see `LaravelAuthService`). There is no Firebase Auth
+/// session in this cubit any more; `appUser` is the Laravel user and
+/// `pendingPhoneNumber` is the phone awaiting an OTP code.
 class AuthState extends Equatable {
   final bool isLoading;
   final bool isAuthenticated;
-  final auth.User? firebaseUser;
   final AppUser? appUser;
   final bool isAdmin;
   final Shop? shop;
-  final String? verificationId;
+  final String? pendingPhoneNumber;
   final String? error;
 
   const AuthState({
     this.isLoading = false,
     this.isAuthenticated = false,
-    this.firebaseUser,
     this.appUser,
     this.isAdmin = false,
     this.shop,
-    this.verificationId,
+    this.pendingPhoneNumber,
     this.error,
   });
 
@@ -36,24 +40,23 @@ class AuthState extends Equatable {
   AuthState copyWith({
     bool? isLoading,
     bool? isAuthenticated,
-    auth.User? firebaseUser,
     AppUser? appUser,
     bool? isAdmin,
     Shop? shop,
-    String? verificationId,
+    String? pendingPhoneNumber,
     String? error,
     bool clearError = false,
     bool clearShop = false,
-    bool clearVerificationId = false,
+    bool clearPendingPhone = false,
   }) {
     return AuthState(
       isLoading: isLoading ?? this.isLoading,
       isAuthenticated: isAuthenticated ?? this.isAuthenticated,
-      firebaseUser: firebaseUser ?? this.firebaseUser,
       appUser: appUser ?? this.appUser,
       isAdmin: isAdmin ?? this.isAdmin,
       shop: clearShop ? null : (shop ?? this.shop),
-      verificationId: clearVerificationId ? null : (verificationId ?? this.verificationId),
+      pendingPhoneNumber:
+          clearPendingPhone ? null : (pendingPhoneNumber ?? this.pendingPhoneNumber),
       error: clearError ? null : (error ?? this.error),
     );
   }
@@ -62,47 +65,51 @@ class AuthState extends Equatable {
   List<Object?> get props => [
         isLoading,
         isAuthenticated,
-        firebaseUser?.uid,
         appUser?.uid,
         isAdmin,
         shop?.id,
-        verificationId,
+        pendingPhoneNumber,
         error,
       ];
 }
 
 class AuthCubit extends Cubit<AuthState> {
-  final FirestoreService _fs = FirestoreService();
-  final auth.FirebaseAuth _auth = auth.FirebaseAuth.instance;
-  StreamSubscription<auth.User?>? _userSub;
+  final LaravelAuthService _auth =
+      LaravelAuthService(LaravelApiClient());
+  final LaravelCatalogService _catalog =
+      LaravelCatalogService(LaravelApiClient());
 
-  AuthCubit() : super(const AuthState()) {
-    _userSub = _auth.authStateChanges().listen(_onAuthChanged);
-  }
+  AuthCubit() : super(const AuthState());
 
-  Future<void> _onAuthChanged(auth.User? user) async {
-    if (user == null) {
-      emit(const AuthState());
-      return;
-    }
-    emit(state.copyWith(isLoading: true, firebaseUser: user, isAuthenticated: true));
+  /// Restores a saved Sanctum token, if any, and loads the current user.
+  Future<void> checkAuthStatus() async {
+    emit(state.copyWith(isLoading: true, clearError: true));
     try {
-      await _loadUser(user);
+      final user = await _auth.restoreSession();
+      if (user == null) {
+        emit(const AuthState());
+        return;
+      }
+      emit(state.copyWith(
+        isLoading: false,
+        isAuthenticated: true,
+        appUser: user,
+        isAdmin: user.isAdmin,
+        clearError: true,
+      ));
+      await _loadShop();
     } catch (e) {
       emit(state.copyWith(isLoading: false, error: e.toString()));
     }
   }
 
-  Future<void> checkAuthStatus() async {
-    // No-op: auth state is now driven by the authStateChanges stream.
-  }
-
   Future<void> signInWithEmailAndPassword(String email, String password) async {
     emit(state.copyWith(isLoading: true, clearError: true));
     try {
-      await _auth.signInWithEmailAndPassword(email: email, password: password);
-    } on auth.FirebaseAuthException catch (e) {
-      emit(state.copyWith(isLoading: false, error: e.message ?? 'Sign in failed'));
+      final result = await _auth.login(email: email, password: password);
+      await _emitSignedIn(result.user);
+    } on ApiException catch (e) {
+      emit(state.copyWith(isLoading: false, error: e.message));
     } catch (e) {
       emit(state.copyWith(isLoading: false, error: e.toString()));
     }
@@ -112,66 +119,54 @@ class AuthCubit extends Cubit<AuthState> {
       String email, String password, String displayName) async {
     emit(state.copyWith(isLoading: true, clearError: true));
     try {
-      final credential = await _auth.createUserWithEmailAndPassword(
+      final result = await _auth.register(
+        name: displayName,
         email: email,
         password: password,
       );
-      final user = credential.user!;
-      await user.updateDisplayName(displayName);
-      final appUser = AppUser(
-        uid: user.uid,
-        email: email,
-        displayName: displayName,
-      );
-      await _fs.createUser(appUser);
-    } on auth.FirebaseAuthException catch (e) {
-      emit(state.copyWith(isLoading: false, error: e.message ?? 'Sign up failed'));
+      await _emitSignedIn(result.user);
+    } on ApiException catch (e) {
+      emit(state.copyWith(isLoading: false, error: e.message));
     } catch (e) {
       emit(state.copyWith(isLoading: false, error: e.toString()));
     }
   }
 
+  /// Requests a login OTP for [phoneNumber] via the Laravel API
+  /// (`POST /api/auth/send-otp`, purpose `login`). The code is never
+  /// returned to the client; in production it is delivered by SMS.
   Future<void> sendPhoneOtp(String phoneNumber) async {
-    emit(state.copyWith(isLoading: true, clearError: true, clearVerificationId: true));
+    emit(state.copyWith(isLoading: true, clearError: true, clearPendingPhone: true));
     try {
-      await _auth.verifyPhoneNumber(
-        phoneNumber: phoneNumber,
-        timeout: const Duration(seconds: 60),
-        verificationCompleted: (credential) async {
-          await _auth.signInWithCredential(credential);
-        },
-        codeSent: (verificationId, _) {
-          emit(state.copyWith(isLoading: false, verificationId: verificationId));
-        },
-        codeAutoRetrievalTimeout: (verificationId) {
-          if (state.verificationId == null) {
-            emit(state.copyWith(verificationId: verificationId));
-          }
-        },
-        verificationFailed: (e) {
-          emit(state.copyWith(isLoading: false, error: e.message ?? 'OTP failed'));
-        },
-      );
+      await _auth.requestPhoneOtp(phoneNumber: phoneNumber, purpose: 'login');
+      emit(state.copyWith(
+        isLoading: false,
+        pendingPhoneNumber: phoneNumber,
+      ));
+    } on ApiException catch (e) {
+      emit(state.copyWith(isLoading: false, error: e.message));
     } catch (e) {
       emit(state.copyWith(isLoading: false, error: e.toString()));
     }
   }
 
+  /// Verifies the OTP for the phone stored by [sendPhoneOtp] and signs in.
   Future<void> verifyPhoneOtp(String smsCode) async {
-    final id = state.verificationId;
-    if (id == null) {
+    final phone = state.pendingPhoneNumber;
+    if (phone == null) {
       emit(state.copyWith(error: 'No OTP request in progress'));
       return;
     }
     emit(state.copyWith(isLoading: true, clearError: true));
     try {
-      final credential = auth.PhoneAuthProvider.credential(
-        verificationId: id,
-        smsCode: smsCode,
+      final result = await _auth.verifyPhoneOtp(
+        phoneNumber: phone,
+        code: smsCode,
+        purpose: 'login',
       );
-      await _auth.signInWithCredential(credential);
-    } on auth.FirebaseAuthException catch (e) {
-      emit(state.copyWith(isLoading: false, error: e.message ?? 'Invalid code'));
+      await _emitSignedIn(result.user, clearPendingPhone: true);
+    } on ApiException catch (e) {
+      emit(state.copyWith(isLoading: false, error: e.message));
     } catch (e) {
       emit(state.copyWith(isLoading: false, error: e.toString()));
     }
@@ -180,37 +175,36 @@ class AuthCubit extends Cubit<AuthState> {
   Future<void> sendPasswordReset(String email) async {
     emit(state.copyWith(isLoading: true, clearError: true));
     try {
-      await _auth.sendPasswordResetEmail(email: email);
+      await _auth.forgotPassword(email);
       emit(state.copyWith(isLoading: false));
-    } on auth.FirebaseAuthException catch (e) {
-      emit(state.copyWith(isLoading: false, error: e.message ?? 'Reset failed'));
+    } on ApiException catch (e) {
+      emit(state.copyWith(isLoading: false, error: e.message));
     } catch (e) {
       emit(state.copyWith(isLoading: false, error: e.toString()));
     }
   }
 
-  Future<void> _loadUser(auth.User user) async {
-    var appUser = await _fs.getUser(user.uid);
-    if (appUser == null) {
-      appUser = AppUser(
-        uid: user.uid,
-        email: user.email,
-        phoneNumber: user.phoneNumber,
-        displayName: user.displayName ?? (user.email?.split('@').first ?? 'User'),
-        photoURL: user.photoURL,
-      );
-      await _fs.createUser(appUser);
-    }
-    final shop = await _fs.getShopByOwner(user.uid);
+  Future<void> _emitSignedIn(AppUser user, {bool clearPendingPhone = false}) async {
     emit(state.copyWith(
       isLoading: false,
       isAuthenticated: true,
-      firebaseUser: user,
-      appUser: appUser,
-      isAdmin: appUser.isAdmin,
-      shop: shop,
+      appUser: user,
+      isAdmin: user.isAdmin,
       clearError: true,
+      clearPendingPhone: clearPendingPhone,
     ));
+    await _loadShop();
+  }
+
+  Future<void> _loadShop() async {
+    try {
+      final shop = await _catalog.getMyShop();
+      if (shop != null) {
+        emit(state.copyWith(shop: shop));
+      }
+    } catch (_) {
+      // No shop (or shop endpoint unavailable) — not an auth failure.
+    }
   }
 
   Future<void> setShop(Shop shop) async {
@@ -218,41 +212,46 @@ class AuthCubit extends Cubit<AuthState> {
   }
 
   Future<void> updateAppUser(AppUser updated) async {
-    await _fs.updateUser(updated);
-    emit(state.copyWith(appUser: updated, isAdmin: updated.isAdmin));
+    try {
+      final saved = await _auth.updateProfile(
+        name: updated.displayName,
+        phoneNumber: updated.phoneNumber,
+      );
+      emit(state.copyWith(appUser: saved, isAdmin: saved.isAdmin));
+    } on ApiException catch (e) {
+      emit(state.copyWith(error: e.message));
+    } catch (e) {
+      emit(state.copyWith(error: e.toString()));
+    }
   }
 
+  /// Completes the profile on the server (`POST /api/auth/profile/complete`).
+  /// Requires a verified phone number; the server rejects otherwise.
   Future<void> markProfileComplete() async {
-    final u = state.appUser;
-    if (u == null) return;
-    final updated = AppUser(
-      uid: u.uid,
-      email: u.email,
-      phoneNumber: u.phoneNumber,
-      displayName: u.displayName,
-      photoURL: u.photoURL,
-      role: u.role,
-      phoneVerified: u.phoneVerified,
-      shopVerified: u.shopVerified,
-      status: u.status,
-      fcmToken: u.fcmToken,
-      createdAt: u.createdAt,
-      updatedAt: DateTime.now(),
-    );
-    await updateAppUser(updated);
+    final user = state.appUser;
+    if (user == null || user.phoneNumber == null) return;
+    try {
+      await LaravelApiClient().post(
+        '/auth/profile/complete',
+        body: {'phone_number': user.phoneNumber},
+      );
+    } on ApiException catch (e) {
+      emit(state.copyWith(error: e.message));
+    } catch (e) {
+      emit(state.copyWith(error: e.toString()));
+    }
   }
 
   Future<void> signOut() async {
-    await _auth.signOut();
+    try {
+      await _auth.logout();
+    } catch (_) {
+      // Logout is best-effort; the local session is cleared regardless.
+    }
+    emit(const AuthState());
   }
 
   void clearError() {
     emit(state.copyWith(clearError: true));
-  }
-
-  @override
-  Future<void> close() {
-    _userSub?.cancel();
-    return super.close();
   }
 }

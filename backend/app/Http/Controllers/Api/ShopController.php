@@ -17,7 +17,7 @@ class ShopController extends Controller
         $query = Shop::query()->where('verified', true)->withCount(['products as active_products_count' => fn ($builder) => $builder->where('status', 'active')]);
         if ($request->filled('q')) {
             $term = '%'.$request->string('q')->toString().'%';
-            $query->where(fn ($builder) => $builder->where('name', 'like', $term)->orWhere('city', 'like', $term)->orWhere('description', 'like', $term));
+            $query->where(fn ($builder) => $builder->where('name', 'like', $term)->orWhere('address', 'like', $term)->orWhere('description', 'like', $term));
         }
 
         return response()->json($query->latest()->paginate(min($request->integer('per_page', 24), 100)));

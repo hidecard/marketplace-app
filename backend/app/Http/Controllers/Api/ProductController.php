@@ -13,7 +13,7 @@ class ProductController extends Controller
     public function index(Request $request): JsonResponse
     {
         $query = Product::query()
-            ->with(['shop:id,name,slug,verified,address,city,region'])
+            ->with(['shop:id,name,slug,verified,address'])
             ->where('status', 'active');
 
         if ($request->filled('search')) {
@@ -23,12 +23,16 @@ class ProductController extends Controller
                 ->orWhere('description', 'like', "%{$search}%")
                 ->orWhere('brand', 'like', "%{$search}%")
                 ->orWhereHas('shop', fn ($q) => $q->where('name', 'like', "%{$search}%")
-                    ->orWhere('address', 'like', "%{$search}%")
-                    ->orWhere('city', 'like', "%{$search}%")
-                    ->orWhere('region', 'like', "%{$search}%")));
+                    ->orWhere('address', 'like', "%{$search}%")));
         }
         if ($request->filled('category_id')) {
             $query->where('category_id', $request->string('category_id')->toString());
+        }
+        if ($request->filled('shop_id')) {
+            $query->where('shop_id', $request->integer('shop_id'));
+        }
+        if ($request->boolean('featured')) {
+            $query->where('is_featured', true);
         }
         if ($request->filled('brand')) {
             $query->where('brand', 'like', "%{$request->string('brand')->toString()}%");
@@ -58,7 +62,7 @@ class ProductController extends Controller
             abort(404);
         }
 
-        return response()->json(['product' => $product->load(['shop:id,name,slug,verified,address,city,region,phone,facebook_url,instagram_url,tiktok_url,website_url,opening_hours,logo_url,cover_url', 'seller:id,name'])]);
+        return response()->json(['product' => $product->load(['shop:id,name,slug,verified,address,phone,facebook_url,instagram_url,tiktok_url,website_url,opening_hours,logo_url,cover_url', 'seller:id,name'])]);
     }
 
     public function sellerIndex(Request $request): JsonResponse

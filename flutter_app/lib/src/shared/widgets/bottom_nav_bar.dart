@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../l10n/gen/app_localizations.dart';
 
 class BottomNavBar extends StatelessWidget {
   final int currentIndex;
@@ -16,6 +17,7 @@ class BottomNavBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
     return SafeArea(
       top: false,
       child: BottomNavigationBar(
@@ -26,30 +28,30 @@ class BottomNavBar extends StatelessWidget {
         unselectedFontSize: 11,
         selectedLabelStyle: const TextStyle(fontWeight: FontWeight.w600),
         items: [
-          const BottomNavigationBarItem(
-            icon: _NavIcon(icon: Icons.home_outlined, activeIcon: Icons.home, isActive: false),
-            activeIcon: _NavIcon(icon: Icons.home, activeIcon: Icons.home, isActive: true),
-            label: 'Home',
+          BottomNavigationBarItem(
+            icon: const _NavIcon(icon: Icons.home_outlined, activeIcon: Icons.home, isActive: false),
+            activeIcon: const _NavIcon(icon: Icons.home, activeIcon: Icons.home, isActive: true),
+            label: l10n.home,
           ),
-          const BottomNavigationBarItem(
-            icon: Icon(Icons.search),
-            activeIcon: Icon(Icons.search, size: 28),
-            label: 'Search',
+          BottomNavigationBarItem(
+            icon: const Icon(Icons.search),
+            activeIcon: const Icon(Icons.search, size: 28),
+            label: l10n.search,
           ),
           BottomNavigationBarItem(
             icon: _BadgedIcon(icon: Icons.favorite_border, count: 0, isActive: false),
             activeIcon: _BadgedIcon(icon: Icons.favorite, count: 0, isActive: true),
-            label: 'Favorites',
+            label: l10n.favorites,
           ),
           BottomNavigationBarItem(
             icon: _BadgedIcon(icon: Icons.shopping_bag_outlined, count: cartCount, isActive: false),
             activeIcon: _BadgedIcon(icon: Icons.shopping_bag, count: cartCount, isActive: true),
-            label: 'Orders',
+            label: l10n.orders,
           ),
-          const BottomNavigationBarItem(
-            icon: Icon(Icons.person_outline),
-            activeIcon: Icon(Icons.person, size: 28),
-            label: 'Profile',
+          BottomNavigationBarItem(
+            icon: const Icon(Icons.person_outline),
+            activeIcon: const Icon(Icons.person, size: 28),
+            label: l10n.profile,
           ),
         ],
       ),

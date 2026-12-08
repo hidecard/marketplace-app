@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../../../../l10n/gen/app_localizations.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 import '../../../../shared/widgets/app_header.dart';
@@ -106,14 +107,15 @@ class _CategoriesSection extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
     return BlocBuilder<CategoriesCubit, CategoriesState>(
       builder: (context, state) {
         return Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             _SectionHeader(
-              title: 'Categories',
-              actionLabel: 'See all',
+              title: l10n.categories,
+              actionLabel: l10n.seeAll,
               onAction: () => context.push('/categories'),
             ),
             const SizedBox(height: 12),
@@ -208,6 +210,7 @@ class _VerifiedShopsSection extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
     return BlocBuilder<ShopsCubit, ShopsState>(
       builder: (context, state) {
         if (!state.isLoading && state.shops.isEmpty) {
@@ -217,8 +220,8 @@ class _VerifiedShopsSection extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             _SectionHeader(
-              title: 'Verified Shops',
-              actionLabel: 'See all',
+              title: l10n.verifiedShops,
+              actionLabel: l10n.seeAll,
               onAction: () => context.push('/shops'),
             ),
             const SizedBox(height: 12),
@@ -438,6 +441,7 @@ class _FeaturedProductsSectionState extends State<_FeaturedProductsSection> {
       value: _cubit,
       child: BlocBuilder<ProductsCubit, ProductsState>(
         builder: (context, state) {
+          final l10n = AppLocalizations.of(context)!;
           if (!state.isLoading && state.products.isEmpty) {
             return const SizedBox.shrink();
           }
@@ -445,8 +449,8 @@ class _FeaturedProductsSectionState extends State<_FeaturedProductsSection> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               _SectionHeader(
-                title: 'Popular Products',
-                actionLabel: 'See all',
+                title: l10n.popularProducts,
+                actionLabel: l10n.seeAll,
                 onAction: () => context.push('/search?sort=popular'),
               ),
               const SizedBox(height: 12),
@@ -508,12 +512,13 @@ class _RecentProductsSectionState extends State<_RecentProductsSection> {
       value: _cubit,
       child: BlocBuilder<ProductsCubit, ProductsState>(
         builder: (context, state) {
+          final l10n = AppLocalizations.of(context)!;
           return Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               _SectionHeader(
-                title: 'New Arrivals',
-                actionLabel: 'See all',
+                title: l10n.newArrivals,
+                actionLabel: l10n.seeAll,
                 onAction: () => context.push('/search?sort=newest'),
               ),
               const SizedBox(height: 12),
@@ -535,9 +540,9 @@ class _RecentProductsSectionState extends State<_RecentProductsSection> {
                     : state.products.isEmpty
                         ? EmptyState(
                             icon: Icons.shopping_cart_outlined,
-                            title: 'No Products Yet',
-                            message: 'Be the first to list a product!',
-                            actionLabel: 'Add Product',
+                            title: l10n.noProductsYet,
+                            message: l10n.beFirstToList,
+                            actionLabel: l10n.addProduct,
                             onAction: () => context.push('/business/products/new'),
                           )
                         : GridView.builder(

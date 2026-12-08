@@ -44,7 +44,7 @@ class _ProductDetailPageState extends State<ProductDetailPage> {
   Future<void> _addToCart() async {
     if (_product == null) return;
     final auth = context.read<AuthCubit>().state;
-    final user = auth.firebaseUser;
+    final user = auth.appUser;
     if (user == null) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Please sign in to add to cart')),
@@ -80,7 +80,7 @@ class _ProductDetailPageState extends State<ProductDetailPage> {
 
   Future<void> _toggleFavorite() async {
     final auth = context.read<AuthCubit>().state;
-    final user = auth.firebaseUser;
+    final user = auth.appUser;
     if (user == null) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Please sign in to favorite')),
@@ -97,7 +97,7 @@ class _ProductDetailPageState extends State<ProductDetailPage> {
 
   void _chatWithSeller() {
     final auth = context.read<AuthCubit>().state;
-    final user = auth.firebaseUser;
+    final user = auth.appUser;
     final shop = auth.shop;
     if (user == null || _product == null || shop == null) {
       ScaffoldMessenger.of(context).showSnackBar(

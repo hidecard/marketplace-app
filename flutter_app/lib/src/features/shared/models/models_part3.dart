@@ -1,4 +1,5 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'models_part1.dart';
 
 class Expense {
   final String id;
@@ -25,6 +26,18 @@ class Expense {
         description: m['description'] as String? ?? '',
         date: (m['date'] as Timestamp?)?.toDate(),
         createdAt: (m['createdAt'] as Timestamp?)?.toDate(),
+      );
+
+  /// Parse a Laravel expense: `amount` is a decimal string, the date
+  /// field is `expense_date` (a `YYYY-MM-DD` date, not `date`).
+  factory Expense.fromJson(Map<String, dynamic> m) => Expense(
+        id: laravelIdFromJson(m['id']),
+        shopId: laravelIdFromJson(m['shop_id']),
+        category: m['category'] as String? ?? '',
+        amount: laravelDoubleFromJson(m['amount']),
+        description: m['description'] as String? ?? '',
+        date: laravelDateFromJson(m['expense_date']),
+        createdAt: laravelDateFromJson(m['created_at']),
       );
   Map<String, dynamic> toMap() => {
         'shopId': shopId,
@@ -93,6 +106,41 @@ class InventoryMovement {
         userId: m['userId'] as String? ?? '',
         createdAt: (m['createdAt'] as Timestamp?)?.toDate(),
       );
+
+  /// Parse a Laravel inventory movement. The server shape differs from
+  /// the Firestore one in three ways:
+  /// * the amount field is the signed `quantity_delta` (negative lowers
+  ///   stock) — [quantity] is its absolute value;
+  /// * `type` is server-derived from the reason and is one of
+  ///   `sale|purchase|adjustment|correction|return` (the client never
+  ///   sends a type). Mapped onto the Flutter enum as: `sale` →
+  ///   decrement, `purchase`/`return` → increment, `adjustment` /
+  ///   `correction` → increment when the delta is positive, decrement
+  ///   when negative. The original server type string is NOT preserved;
+  /// * the actor field is `actor_id`, and there is no previous/new
+  ///   stock in the payload — [previousStock]/[newStock] stay 0.
+  factory InventoryMovement.fromJson(Map<String, dynamic> m) {
+    final delta = laravelIntFromJson(m['quantity_delta']);
+    final serverType = m['type'] as String?;
+    final type = switch (serverType) {
+      'sale' => InventoryMovementType.decrement,
+      'purchase' || 'return' => InventoryMovementType.increment,
+      _ => delta < 0
+          ? InventoryMovementType.decrement
+          : InventoryMovementType.increment,
+    };
+    return InventoryMovement(
+      id: laravelIdFromJson(m['id']),
+      productId: laravelIdFromJson(m['product_id']),
+      shopId: laravelIdFromJson(m['shop_id']),
+      type: type,
+      quantity: delta.abs(),
+      previousStock: 0,
+      newStock: 0,
+      userId: laravelIdFromJson(m['actor_id']),
+      createdAt: laravelDateFromJson(m['created_at']),
+    );
+  }
   Map<String, dynamic> toMap() => {
         'productId': productId,
         'shopId': shopId,
@@ -127,6 +175,18 @@ class POSItem {
         costPrice: (m['costPrice'] as num?)?.toDouble() ?? 0,
         quantity: m['quantity'] as int? ?? 1,
         subtotal: (m['subtotal'] as num?)?.toDouble() ?? 0,
+      );
+
+  /// Parse one Laravel POS sale line: `name` → [title],
+  /// `unit_price` → [price] (decimal string), `line_total` →
+  /// [subtotal]. There is no per-line cost price in the payload.
+  factory POSItem.fromJson(Map<String, dynamic> m) => POSItem(
+        productId: laravelIdFromJson(m['product_id']),
+        title: (m['name'] as String?) ?? (m['title'] as String?) ?? '',
+        price: laravelDoubleFromJson(m['unit_price']),
+        costPrice: 0,
+        quantity: laravelIntFromJson(m['quantity'], 1),
+        subtotal: laravelDoubleFromJson(m['line_total']),
       );
   Map<String, dynamic> toMap() => {
         'productId': productId,
@@ -178,6 +238,30 @@ class POSSale {
         customerPhone: m['customerPhone'] as String?,
         note: m['note'] as String?,
         createdAt: (m['createdAt'] as Timestamp?)?.toDate(),
+      );
+
+  /// Parse a Laravel POS sale: money fields are decimal strings,
+  /// `payment_method` is one of `cash|kbzpay|wavepay|bank_transfer`.
+  /// The server does not store a customer name/phone or a note on the
+  /// sale (the Firestore callable sent them, Laravel ignores them), so
+  /// those stay null. `tax` / `cost_of_goods_sold` / `gross_profit`
+  /// exist on Laravel but have no field on this model.
+  factory POSSale.fromJson(Map<String, dynamic> m) => POSSale(
+        id: laravelIdFromJson(m['id']),
+        shopId: laravelIdFromJson(m['shop_id']),
+        items: (m['items'] as List?)
+                ?.whereType<Map<String, dynamic>>()
+                .map(POSItem.fromJson)
+                .toList() ??
+            const [],
+        subtotal: laravelDoubleFromJson(m['subtotal']),
+        discount: laravelDoubleFromJson(m['discount']),
+        total: laravelDoubleFromJson(m['total']),
+        paymentMethod: m['payment_method'] as String? ?? 'cash',
+        customerName: null,
+        customerPhone: null,
+        note: null,
+        createdAt: laravelDateFromJson(m['created_at']),
       );
   Map<String, dynamic> toMap() => {
         'shopId': shopId,
@@ -337,6 +421,53 @@ class VerificationRequest {
         createdAt: (m['createdAt'] as Timestamp?)?.toDate(),
         updatedAt: (m['updatedAt'] as Timestamp?)?.toDate(),
       );
+
+  /// Parse a Laravel verification request: `submitted_by` → [userId],
+  /// `reviewed_by` → [reviewedBy]. The four document URLs live inside
+  /// the `evidence` object as `business_license` / `nrc_front` /
+  /// `nrc_back` / `selfie` (or, when `evidence` is a plain list, its
+  /// values become [shopPhotos]). The nested `shop` object (admin
+  /// responses) supplies [shopName]. Laravel stores no owner name /
+  /// phone / email / address / description / social links on the request
+  /// itself — those stay empty here (the shop record holds them).
+  /// The admin review note is written back into `note` by the server,
+  /// so [adminNote] stays null.
+  factory VerificationRequest.fromJson(Map<String, dynamic> m) {
+    final evidence = m['evidence'];
+    final evidenceMap =
+        evidence is Map<String, dynamic> ? evidence : null;
+    final shop = m['shop'];
+    final shopMap = shop is Map<String, dynamic> ? shop : null;
+    return VerificationRequest(
+      id: laravelIdFromJson(m['id']),
+      userId: laravelIdFromJson(m['submitted_by']),
+      shopId: laravelIdFromJson(m['shop_id']),
+      shopName: shopMap?['name'] as String? ?? '',
+      ownerName: '',
+      phone: '',
+      email: '',
+      address: '',
+      city: '',
+      region: '',
+      description: '',
+      facebookPage: null,
+      socialLinks: const [],
+      shopPhotos: evidence is List
+          ? evidence.map((e) => e.toString()).toList(growable: false)
+          : const [],
+      nrcUrl: evidenceMap?['nrc_front'] as String?,
+      licenseUrl: evidenceMap?['business_license'] as String?,
+      selfieUrl: evidenceMap?['selfie'] as String?,
+      note: m['note'] as String?,
+      status: verificationRequestStatusFromString(m['status'] as String?),
+      adminNote: null,
+      reviewedBy: m['reviewed_by'] == null
+          ? null
+          : laravelIdFromJson(m['reviewed_by']),
+      createdAt: laravelDateFromJson(m['created_at']),
+      updatedAt: laravelDateFromJson(m['updated_at']),
+    );
+  }
   Map<String, dynamic> toMap() => {
         'userId': userId,
         'shopId': shopId,
@@ -495,6 +626,23 @@ class AppBanner {
         order: m['order'] as int? ?? 0,
         createdAt: (m['createdAt'] as Timestamp?)?.toDate(),
       );
+
+  /// Parse a Laravel banner: `image_url` → [image], `target_url` →
+  /// [link], `is_active` → [active], `sort_order` → [order].
+  /// NOTE: `GET /api/banners` only selects `id, title, image_url,
+  /// target_url` and only returns active, in-window banners, so
+  /// [active] is always true and [order] always 0 from that endpoint;
+  /// there is no `subtitle` column on Laravel.
+  factory AppBanner.fromJson(Map<String, dynamic> m) => AppBanner(
+        id: laravelIdFromJson(m['id']),
+        title: m['title'] as String? ?? '',
+        subtitle: null,
+        image: m['image_url'] as String? ?? '',
+        link: m['target_url'] as String?,
+        active: m['is_active'] as bool? ?? true,
+        order: laravelIntFromJson(m['sort_order']),
+        createdAt: laravelDateFromJson(m['created_at']),
+      );
   Map<String, dynamic> toMap() => {
         'title': title,
         'subtitle': subtitle,
@@ -536,6 +684,21 @@ class AppNotification {
             ?.map((k, v) => MapEntry(k, v.toString())),
         read: m['read'] as bool? ?? false,
         createdAt: (m['createdAt'] as Timestamp?)?.toDate(),
+      );
+
+  /// Parse a Laravel notification (`MarketplaceNotification`): `read`
+  /// is `read_at != null` (there is no boolean column), `data` is a
+  /// JSON object whose values are stringified.
+  factory AppNotification.fromJson(Map<String, dynamic> m) => AppNotification(
+        id: laravelIdFromJson(m['id']),
+        userId: laravelIdFromJson(m['user_id']),
+        type: m['type'] as String? ?? '',
+        title: m['title'] as String? ?? '',
+        body: m['body'] as String? ?? '',
+        data: (m['data'] as Map<String, dynamic>?)
+            ?.map((k, v) => MapEntry(k, v.toString())),
+        read: m['read_at'] != null,
+        createdAt: laravelDateFromJson(m['created_at']),
       );
   Map<String, dynamic> toMap() => {
         'userId': userId,

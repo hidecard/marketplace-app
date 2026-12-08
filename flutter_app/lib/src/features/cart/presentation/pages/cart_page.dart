@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../../../../l10n/gen/app_localizations.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 import '../../../auth/presentation/cubit/auth_cubit.dart';
@@ -21,21 +22,22 @@ class _CartPageState extends State<CartPage> {
 
   void _bindCart() {
     final auth = context.read<AuthCubit>().state;
-    final uid = auth.firebaseUser?.uid;
+    final uid = auth.appUser?.uid;
     if (uid != null) context.read<CartCubit>().bind(uid);
   }
 
   @override
   Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
     return Scaffold(
-      appBar: AppBar(title: const Text('Cart')),
+      appBar: AppBar(title: Text(l10n.cart)),
       body: BlocBuilder<CartCubit, CartState>(
         builder: (context, state) {
           if (state.isLoading && state.items.isEmpty) {
             return const Center(child: CircularProgressIndicator());
           }
           if (state.items.isEmpty) {
-            return const EmptyState(icon: Icons.shopping_cart_outlined, title: 'Your cart is empty');
+            return EmptyState(icon: Icons.shopping_cart_outlined, title: l10n.emptyCart);
           }
           return Column(
             children: [
@@ -140,7 +142,7 @@ class _CartPageState extends State<CartPage> {
                           crossAxisAlignment: CrossAxisAlignment.start,
                           mainAxisSize: MainAxisSize.min,
                           children: [
-                            Text('Subtotal', style: TextStyle(color: Colors.grey[600])),
+                            Text(l10n.subtotal, style: TextStyle(color: Colors.grey[600])),
                             Text('${state.subtotal.toStringAsFixed(0)} Ks', style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
                           ],
                         ),
@@ -148,7 +150,7 @@ class _CartPageState extends State<CartPage> {
                       ElevatedButton(
                         onPressed: () => context.push('/checkout'),
                         style: ElevatedButton.styleFrom(backgroundColor: Theme.of(context).colorScheme.primary, foregroundColor: Colors.white),
-                        child: const Text('Checkout'),
+                        child: Text(l10n.checkout),
                       ),
                     ],
                   ),

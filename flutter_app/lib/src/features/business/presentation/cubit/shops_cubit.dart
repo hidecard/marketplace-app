@@ -1,7 +1,9 @@
 import 'package:bloc/bloc.dart';
 import 'package:equatable/equatable.dart';
+
+import '../../../../core/api/laravel_api_client.dart';
+import '../../../../core/api/laravel_catalog_service.dart';
 import '../../../shared/models/models.dart';
-import '../../../shared/services/firestore_service.dart';
 
 class ShopsState extends Equatable {
   final bool isLoading;
@@ -10,7 +12,12 @@ class ShopsState extends Equatable {
 
   const ShopsState({this.isLoading = false, this.shops = const [], this.error});
 
-  ShopsState copyWith({bool? isLoading, List<Shop>? shops, String? error, bool clearError = false}) {
+  ShopsState copyWith({
+    bool? isLoading,
+    List<Shop>? shops,
+    String? error,
+    bool clearError = false,
+  }) {
     return ShopsState(
       isLoading: isLoading ?? this.isLoading,
       shops: shops ?? this.shops,
@@ -22,19 +29,27 @@ class ShopsState extends Equatable {
   List<Object?> get props => [isLoading, shops, error];
 }
 
+/// Verified shops from the Laravel API (`GET /api/shops`, which only
+/// returns verified shops). The old Firestore stream is no longer used
+/// here; callers re-invoke [loadVerified] to refresh.
 class ShopsCubit extends Cubit<ShopsState> {
-  final FirestoreService _fs = FirestoreService();
+  final LaravelCatalogService _api = LaravelCatalogService(LaravelApiClient());
 
   ShopsCubit() : super(const ShopsState());
 
-  void loadVerified({int? limit}) {
+  Future<void> loadVerified({int? limit}) async {
     emit(state.copyWith(isLoading: true, clearError: true));
-    _fs.shopsStream(verifiedOnly: true).listen(
-      (shops) {
-        final list = limit != null && shops.length > limit ? shops.sublist(0, limit) : shops;
-        emit(state.copyWith(isLoading: false, shops: list));
-      },
-      onError: (e) => emit(state.copyWith(isLoading: false, error: e.toString())),
-    );
+    try {
+      final page = await _api.getShops();
+      final shops = page.items;
+      final list = limit != null && shops.length > limit
+          ? shops.sublist(0, limit)
+          : shops;
+      emit(state.copyWith(isLoading: false, shops: list));
+    } on ApiException catch (e) {
+      emit(state.copyWith(isLoading: false, error: e.message));
+    } catch (e) {
+      emit(state.copyWith(isLoading: false, error: e.toString()));
+    }
   }
 }

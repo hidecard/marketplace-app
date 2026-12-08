@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../../../../l10n/gen/app_localizations.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 import '../../../auth/presentation/cubit/auth_cubit.dart';
@@ -49,7 +50,7 @@ class _CheckoutPageState extends State<CheckoutPage> {
 
   Future<void> _loadAddresses() async {
     final auth = context.read<AuthCubit>().state;
-    final uid = auth.firebaseUser?.uid;
+    final uid = auth.appUser?.uid;
     if (uid == null) return;
     final addrs = await _fs.addressesStream(uid).first;
     if (mounted) setState(() => _addresses = addrs);
@@ -61,9 +62,10 @@ class _CheckoutPageState extends State<CheckoutPage> {
   }
 
   Future<void> _placeOrder() async {
+    final l10n = AppLocalizations.of(context)!;
     if (_selectedAddress == null && !_formKey.currentState!.validate()) return;
     final auth = context.read<AuthCubit>().state;
-    final user = auth.firebaseUser;
+    final user = auth.appUser;
     final shop = auth.shop;
     final cart = context.read<CartCubit>().state;
     if (user == null || cart.items.isEmpty) return;
@@ -122,7 +124,7 @@ class _CheckoutPageState extends State<CheckoutPage> {
       await _placeOrderInternal(order);
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Failed: $e')));
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('${l10n.failed}: $e')));
       }
     } finally {
       if (mounted) setState(() => _isPlacing = false);
@@ -130,6 +132,7 @@ class _CheckoutPageState extends State<CheckoutPage> {
   }
 
   Future<void> _placeOrderInternal(Order order) async {
+    final l10n = AppLocalizations.of(context)!;
     final ordersCubit = context.read<OrdersCubit>();
     final cartCubit = context.read<CartCubit>();
     await ordersCubit.create(
@@ -154,13 +157,14 @@ class _CheckoutPageState extends State<CheckoutPage> {
     );
     await cartCubit.clear();
     if (mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Order placed successfully')));
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(l10n.orderPlaced)));
       context.go('/orders');
     }
   }
 
   @override
   Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
     final cart = context.watch<CartCubit>().state;
     final subtotal = cart.subtotal;
     const delivery = 500.0;
@@ -168,7 +172,7 @@ class _CheckoutPageState extends State<CheckoutPage> {
     final total = subtotal + delivery - discount;
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Checkout')),
+      appBar: AppBar(title: Text(l10n.checkout)),
       body: _isPlacing
           ? const Center(child: CircularProgressIndicator())
           : Form(
@@ -176,46 +180,46 @@ class _CheckoutPageState extends State<CheckoutPage> {
               child: ListView(
                 padding: const EdgeInsets.all(16),
                 children: [
-                  const Text('Address', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+                  Text(l10n.address, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
                   const SizedBox(height: 12),
                   if (_addresses.isEmpty)
                     Column(
                       children: [
                         TextFormField(
                           controller: _labelController,
-                          decoration: const InputDecoration(labelText: 'Label (e.g. Home)'),
-                          validator: (v) => (v == null || v.isEmpty) ? 'Required' : null,
+                          decoration: InputDecoration(labelText: l10n.addressLabel),
+                          validator: (v) => (v == null || v.isEmpty) ? l10n.required : null,
                         ),
                         TextFormField(
                           controller: _nameController,
-                          decoration: const InputDecoration(labelText: 'Full Name'),
-                          validator: (v) => (v == null || v.isEmpty) ? 'Required' : null,
+                          decoration: InputDecoration(labelText: l10n.fullName),
+                          validator: (v) => (v == null || v.isEmpty) ? l10n.required : null,
                         ),
                         TextFormField(
                           controller: _phoneController,
-                          decoration: const InputDecoration(labelText: 'Phone'),
-                          validator: (v) => (v == null || v.isEmpty) ? 'Required' : null,
+                          decoration: InputDecoration(labelText: l10n.phone),
+                          validator: (v) => (v == null || v.isEmpty) ? l10n.required : null,
                         ),
                         TextFormField(
                           controller: _addrController,
-                          decoration: const InputDecoration(labelText: 'Address'),
-                          validator: (v) => (v == null || v.isEmpty) ? 'Required' : null,
+                          decoration: InputDecoration(labelText: l10n.address),
+                          validator: (v) => (v == null || v.isEmpty) ? l10n.required : null,
                         ),
                         Row(
                           children: [
                             Expanded(
                               child: TextFormField(
                                 controller: _cityController,
-                                decoration: const InputDecoration(labelText: 'City'),
-                                validator: (v) => (v == null || v.isEmpty) ? 'Required' : null,
+                                decoration: InputDecoration(labelText: l10n.city),
+                                validator: (v) => (v == null || v.isEmpty) ? l10n.required : null,
                               ),
                             ),
                             const SizedBox(width: 12),
                             Expanded(
                               child: TextFormField(
                                 controller: _regionController,
-                                decoration: const InputDecoration(labelText: 'Region'),
-                                validator: (v) => (v == null || v.isEmpty) ? 'Required' : null,
+                                decoration: InputDecoration(labelText: l10n.region),
+                                validator: (v) => (v == null || v.isEmpty) ? l10n.required : null,
                               ),
                             ),
                           ],
@@ -261,19 +265,19 @@ class _CheckoutPageState extends State<CheckoutPage> {
                           .toList(),
                     ),
                   const SizedBox(height: 24),
-                  const Text('Payment Method', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+                  Text(l10n.paymentMethod, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
                   const SizedBox(height: 12),
                   Wrap(
                     spacing: 12,
                     children: [
                       ...PaymentMethod.values.map((m) {
                         final label = switch (m) {
-                          PaymentMethod.cash => 'Cash',
-                          PaymentMethod.kbzpay => 'KBZ Pay',
-                          PaymentMethod.wavepay => 'Wave Pay',
-                          PaymentMethod.bankTransfer => 'Bank Transfer',
-                          PaymentMethod.cod => 'COD',
-                          PaymentMethod.other => 'Other',
+                          PaymentMethod.cash => l10n.paymentCash,
+                          PaymentMethod.kbzpay => l10n.paymentKbzPay,
+                          PaymentMethod.wavepay => l10n.paymentWavePay,
+                          PaymentMethod.bankTransfer => l10n.paymentBankTransfer,
+                          PaymentMethod.cod => l10n.paymentCod,
+                          PaymentMethod.other => l10n.paymentOther,
                         };
                         return ChoiceChip(
                           label: Text(label),
@@ -284,20 +288,20 @@ class _CheckoutPageState extends State<CheckoutPage> {
                     ],
                   ),
                   const SizedBox(height: 24),
-                  const Text('Order Summary', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+                  Text(l10n.orderSummary, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
                   const SizedBox(height: 12),
                   Card(
                     child: Padding(
                       padding: const EdgeInsets.all(16),
                       child: Column(
                         children: [
-                          _SummaryRow(label: 'Subtotal', value: '$subtotal Ks'),
+                          _SummaryRow(label: l10n.subtotal, value: '$subtotal Ks'),
                           const SizedBox(height: 8),
-                          _SummaryRow(label: 'Delivery', value: '$delivery Ks'),
+                          _SummaryRow(label: l10n.deliveryFee, value: '$delivery Ks'),
                           const SizedBox(height: 8),
-                          _SummaryRow(label: 'Discount', value: '-$discount Ks'),
+                          _SummaryRow(label: l10n.discount, value: '-$discount Ks'),
                           const Divider(),
-                          _SummaryRow(label: 'Total', value: '$total Ks', isBold: true),
+                          _SummaryRow(label: l10n.total, value: '$total Ks', isBold: true),
                         ],
                       ),
                     ),
@@ -305,7 +309,7 @@ class _CheckoutPageState extends State<CheckoutPage> {
                   const SizedBox(height: 12),
                   TextField(
                     controller: _noteController,
-                    decoration: const InputDecoration(labelText: 'Note (optional)'),
+                    decoration: InputDecoration(labelText: l10n.noteOptional),
                   ),
                   const SizedBox(height: 24),
                   SizedBox(
@@ -313,7 +317,7 @@ class _CheckoutPageState extends State<CheckoutPage> {
                     child: ElevatedButton(
                       onPressed: _placeOrder,
                       style: ElevatedButton.styleFrom(backgroundColor: Theme.of(context).colorScheme.primary, foregroundColor: Colors.white),
-                      child: const Text('Place Order'),
+                      child: Text(l10n.placeOrder),
                     ),
                   ),
                 ],

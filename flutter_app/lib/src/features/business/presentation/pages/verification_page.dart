@@ -39,7 +39,7 @@ class _VerificationPageState extends State<VerificationPage> {
   Future<void> _submit() async {
     final auth = context.read<AuthCubit>();
     final shop = auth.state.shop;
-    final user = auth.state.firebaseUser;
+    final user = auth.state.appUser;
     if (shop == null || user == null) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Create a shop first')),

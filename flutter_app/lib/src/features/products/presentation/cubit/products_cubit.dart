@@ -1,7 +1,9 @@
 import 'package:bloc/bloc.dart';
 import 'package:equatable/equatable.dart';
+
+import '../../../../core/api/laravel_api_client.dart';
+import '../../../../core/api/laravel_catalog_service.dart';
 import '../../../shared/models/models.dart';
-import '../../../shared/services/firestore_service.dart';
 
 enum ProductFilter { all, newArrivals, popular, priceLowHigh, priceHighLow }
 
@@ -59,74 +61,140 @@ class ProductsState extends Equatable {
   }
 
   @override
-  List<Object?> get props =>
-      [isLoading, products, searchQuery, categoryId, condition, minPrice, maxPrice, verifiedOnly, filter, error];
+  List<Object?> get props => [
+    isLoading,
+    products,
+    searchQuery,
+    categoryId,
+    condition,
+    minPrice,
+    maxPrice,
+    verifiedOnly,
+    filter,
+    error,
+  ];
 }
 
+/// Product browsing backed by the Laravel API (`GET /api/products`).
+///
+/// The Laravel API has no `views` column, so "popular" falls back to
+/// featured products, and there is no server-side price range — min/max
+/// price is applied client-side after the fetch.
 class ProductsCubit extends Cubit<ProductsState> {
-  final FirestoreService _fs = FirestoreService();
+  final LaravelCatalogService _api = LaravelCatalogService(LaravelApiClient());
 
   ProductsCubit() : super(const ProductsState());
 
-  void loadAll({int? limit}) {
+  List<Product> _applyClientFilters(List<Product> products) {
+    var list = products;
+    if (state.condition != null) {
+      list = list.where((p) => p.condition == state.condition).toList();
+    }
+    if (state.minPrice != null) {
+      list = list.where((p) => p.price >= state.minPrice!).toList();
+    }
+    if (state.maxPrice != null) {
+      list = list.where((p) => p.price <= state.maxPrice!).toList();
+    }
+    switch (state.filter) {
+      case ProductFilter.priceLowHigh:
+        list = [...list]..sort((a, b) => a.price.compareTo(b.price));
+      case ProductFilter.priceHighLow:
+        list = [...list]..sort((a, b) => b.price.compareTo(a.price));
+      case ProductFilter.newArrivals:
+        list = [...list]
+          ..sort(
+            (a, b) => (b.createdAt ?? DateTime.fromMillisecondsSinceEpoch(0))
+                .compareTo(
+                  a.createdAt ?? DateTime.fromMillisecondsSinceEpoch(0),
+                ),
+          );
+      case ProductFilter.all:
+      case ProductFilter.popular:
+        break;
+    }
+    return list;
+  }
+
+  Future<void> _load(Future<List<Product>> Function() fetch) async {
     emit(state.copyWith(isLoading: true, clearError: true));
-    _fs.productsStream(limit: limit).listen(
-      (products) => emit(state.copyWith(isLoading: false, products: products)),
-      onError: (e) => emit(state.copyWith(isLoading: false, error: e.toString())),
-    );
+    try {
+      final products = await fetch();
+      emit(
+        state.copyWith(
+          isLoading: false,
+          products: _applyClientFilters(products),
+        ),
+      );
+    } on ApiException catch (e) {
+      emit(state.copyWith(isLoading: false, error: e.message));
+    } catch (e) {
+      emit(state.copyWith(isLoading: false, error: e.toString()));
+    }
+  }
+
+  void loadAll({int? limit}) {
+    _load(() async => (await _api.getProducts(perPage: limit)).items);
   }
 
   void loadFeatured({int limit = 4}) {
-    emit(state.copyWith(isLoading: true, clearError: true));
-    _fs.featuredProductsStream(limit: limit).listen(
-      (products) => emit(state.copyWith(isLoading: false, products: products)),
-      onError: (e) => emit(state.copyWith(isLoading: false, error: e.toString())),
+    _load(
+      () async =>
+          (await _api.getProducts(featured: true, perPage: limit)).items,
     );
   }
 
   void loadRecent({int limit = 20}) {
-    emit(state.copyWith(isLoading: true, clearError: true));
-    _fs.recentProductsStream(limit: limit).listen(
-      (products) => emit(state.copyWith(isLoading: false, products: products)),
-      onError: (e) => emit(state.copyWith(isLoading: false, error: e.toString())),
+    _load(
+      () async => (await _api.getProducts(
+        sortBy: 'created_at',
+        sortDir: 'desc',
+        perPage: limit,
+      )).items,
     );
   }
 
   void loadByCategory(String categoryId) {
-    emit(state.copyWith(isLoading: true, categoryId: categoryId, clearError: true));
-    _fs.productsByCategoryStream(categoryId).listen(
-      (products) => emit(state.copyWith(isLoading: false, products: products)),
-      onError: (e) => emit(state.copyWith(isLoading: false, error: e.toString())),
+    final id = int.tryParse(categoryId);
+    if (id == null) {
+      emit(state.copyWith(isLoading: false, products: const []));
+      return;
+    }
+    emit(
+      state.copyWith(isLoading: true, categoryId: categoryId, clearError: true),
+    );
+    _load(
+      () async => (await _api.getProducts(categoryId: id, perPage: 50)).items,
     );
   }
 
   void loadByShop(String shopId) {
-    emit(state.copyWith(isLoading: true, clearError: true));
-    _fs.productsByShopStream(shopId).listen(
-      (products) => emit(state.copyWith(isLoading: false, products: products)),
-      onError: (e) => emit(state.copyWith(isLoading: false, error: e.toString())),
-    );
+    final id = int.tryParse(shopId);
+    if (id == null) {
+      emit(state.copyWith(isLoading: false, products: const []));
+      return;
+    }
+    _load(() async => (await _api.getProducts(shopId: id, perPage: 50)).items);
   }
 
   void search(String query) {
     emit(state.copyWith(searchQuery: query, isLoading: true, clearError: true));
-    _fs.productsStream().listen(
-      (products) {
-        final filtered = query.isEmpty
-            ? products
-            : products
-                .where((p) =>
-                    p.title.toLowerCase().contains(query.toLowerCase()) ||
-                    p.description.toLowerCase().contains(query.toLowerCase()))
-                .toList();
-        emit(state.copyWith(isLoading: false, products: filtered));
-      },
-      onError: (e) => emit(state.copyWith(isLoading: false, error: e.toString())),
+    _load(
+      () async => (await _api.getProducts(
+        search: query.isEmpty ? null : query,
+        verifiedShop: state.verifiedOnly == true ? true : null,
+        condition: state.condition == null
+            ? null
+            : productConditionToString(state.condition!),
+        perPage: 50,
+      )).items,
     );
   }
 
   void setCondition(ProductCondition? condition) {
-    emit(state.copyWith(condition: condition, clearCondition: condition == null));
+    emit(
+      state.copyWith(condition: condition, clearCondition: condition == null),
+    );
   }
 
   void setPriceRange(double? min, double? max) {
@@ -143,7 +211,7 @@ class ProductsCubit extends Cubit<ProductsState> {
 
   Future<Product?> getProduct(String id) async {
     try {
-      return await _fs.getProduct(id);
+      return await _api.getProduct(id);
     } catch (e) {
       emit(state.copyWith(error: e.toString()));
       return null;
@@ -151,6 +219,6 @@ class ProductsCubit extends Cubit<ProductsState> {
   }
 
   Future<void> deleteProduct(String id) async {
-    await _fs.deleteProduct(id);
+    await _api.deleteSellerProduct(id);
   }
 }

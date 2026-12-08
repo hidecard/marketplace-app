@@ -20,7 +20,7 @@ class ShopController extends Controller
         $query = Shop::query()->where('verified', true)->where('status', 'active')->withCount(['products as active_products_count' => fn ($builder) => $builder->where('status', 'active'), 'followers']);
         if ($request->filled('q')) {
             $term = '%'.$request->string('q')->toString().'%';
-            $query->where(fn ($builder) => $builder->where('name', 'like', $term)->orWhere('city', 'like', $term)->orWhere('description', 'like', $term));
+            $query->where(fn ($builder) => $builder->where('name', 'like', $term)->orWhere('address', 'like', $term)->orWhere('description', 'like', $term));
         }
         match ($request->string('sort')->toString()) {
             'products' => $query->orderByDesc('active_products_count'),

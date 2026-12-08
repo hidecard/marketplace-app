@@ -1,6 +1,17 @@
 import 'dart:async';
+
 import 'package:flutter/material.dart';
 
+import '../../features/shared/models/models.dart';
+import '../../core/api/laravel_api_client.dart';
+import '../../core/api/laravel_catalog_service.dart';
+
+/// Home hero carousel.
+///
+/// Loads the active admin banners from the Laravel API
+/// (`GET /api/banners`) and falls back to the built-in gradient banners
+/// when the API returns none or is unreachable (e.g. offline), mirroring
+/// the web Home page behaviour.
 class BannerCarousel extends StatefulWidget {
   const BannerCarousel({super.key});
 
@@ -11,8 +22,9 @@ class BannerCarousel extends StatefulWidget {
 class _BannerCarouselState extends State<BannerCarousel> {
   int _currentBanner = 0;
   Timer? _timer;
-  
-  final List<BannerData> _banners = [
+  List<AppBanner> _serverBanners = [];
+
+  static const List<BannerData> _fallbackBanners = [
     BannerData(
       title: 'Welcome to Marketplace',
       subtitle: 'Buy and sell with trusted verified shops',
@@ -34,6 +46,22 @@ class _BannerCarouselState extends State<BannerCarousel> {
   void initState() {
     super.initState();
     _startAutoRotation();
+    _loadBanners();
+  }
+
+  Future<void> _loadBanners() async {
+    try {
+      final banners =
+          await LaravelCatalogService(LaravelApiClient()).getBanners();
+      if (mounted) {
+        setState(() {
+          _serverBanners = banners;
+          _currentBanner = 0;
+        });
+      }
+    } catch (_) {
+      // Offline or API error: keep the built-in fallback banners.
+    }
   }
 
   @override
@@ -45,15 +73,20 @@ class _BannerCarouselState extends State<BannerCarousel> {
   void _startAutoRotation() {
     _timer = Timer.periodic(const Duration(seconds: 5), (timer) {
       if (mounted) {
-        setState(() {
-          _currentBanner = (_currentBanner + 1) % _banners.length;
-        });
+        final count = _itemCount;
+        if (count > 1) {
+          setState(() => _currentBanner = (_currentBanner + 1) % count);
+        }
       }
     });
   }
 
+  int get _itemCount =>
+      _serverBanners.isNotEmpty ? _serverBanners.length : _fallbackBanners.length;
+
   @override
   Widget build(BuildContext context) {
+    final count = _itemCount;
     return Container(
       height: 120,
       margin: const EdgeInsets.only(bottom: 24),
@@ -61,14 +94,17 @@ class _BannerCarouselState extends State<BannerCarousel> {
         children: [
           // Banner Content
           PageView.builder(
-            itemCount: _banners.length,
+            itemCount: count,
             onPageChanged: (index) {
               setState(() => _currentBanner = index);
               _timer?.cancel();
               _startAutoRotation();
             },
             itemBuilder: (context, index) {
-              final banner = _banners[index];
+              if (_serverBanners.isNotEmpty) {
+                return _ServerBannerTile(banner: _serverBanners[index]);
+              }
+              final banner = _fallbackBanners[index];
               return Container(
                 decoration: BoxDecoration(
                   gradient: LinearGradient(
@@ -109,36 +145,99 @@ class _BannerCarouselState extends State<BannerCarousel> {
             },
           ),
           // Indicator Dots
-          Positioned(
-            bottom: 12,
-            left: 0,
-            right: 0,
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: _banners.asMap().entries.map((entry) {
-                return GestureDetector(
-                  onTap: () {
-                    setState(() => _currentBanner = entry.key);
-                    _timer?.cancel();
-                    _startAutoRotation();
-                  },
-                  child: Container(
-                    width: 8,
-                    height: 8,
-                    margin: const EdgeInsets.symmetric(horizontal: 4),
-                    decoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      color: entry.key == _currentBanner
-                          ? Colors.white
-                          : Colors.white.withValues(alpha: 0.5),
+          if (count > 1)
+            Positioned(
+              bottom: 12,
+              left: 0,
+              right: 0,
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: List.generate(count, (i) {
+                  return GestureDetector(
+                    onTap: () {
+                      setState(() => _currentBanner = i);
+                      _timer?.cancel();
+                      _startAutoRotation();
+                    },
+                    child: Container(
+                      width: 8,
+                      height: 8,
+                      margin: const EdgeInsets.symmetric(horizontal: 4),
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        color: i == _currentBanner
+                            ? Colors.white
+                            : Colors.white.withValues(alpha: 0.5),
+                      ),
                     ),
-                  ),
-                );
-              }).toList(),
+                  );
+                }),
+              ),
             ),
-          ),
         ],
       ),
+    );
+  }
+}
+
+class _ServerBannerTile extends StatelessWidget {
+  final AppBanner banner;
+  const _ServerBannerTile({required this.banner});
+
+  @override
+  Widget build(BuildContext context) {
+    final hasImage = banner.image.isNotEmpty;
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        if (hasImage)
+          Image.network(
+            banner.image,
+            fit: BoxFit.cover,
+            errorBuilder: (_, _, _) => Container(
+              decoration: const BoxDecoration(
+                gradient: LinearGradient(
+                  colors: [Colors.blue, Colors.lightBlue],
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                ),
+              ),
+            ),
+          )
+        else
+          Container(
+            decoration: const BoxDecoration(
+              gradient: LinearGradient(
+                colors: [Colors.blue, Colors.lightBlue],
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+              ),
+            ),
+          ),
+        Container(
+          decoration: BoxDecoration(
+            gradient: LinearGradient(
+              colors: [Colors.black.withValues(alpha: 0.45), Colors.transparent],
+              begin: Alignment.bottomCenter,
+              end: Alignment.topCenter,
+            ),
+          ),
+        ),
+        Center(
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            child: Text(
+              banner.title,
+              style: const TextStyle(
+                fontSize: 20,
+                fontWeight: FontWeight.bold,
+                color: Colors.white,
+              ),
+              textAlign: TextAlign.center,
+            ),
+          ),
+        ),
+      ],
     );
   }
 }
@@ -148,7 +247,7 @@ class BannerData {
   final String subtitle;
   final List<Color> gradientColors;
 
-  BannerData({
+  const BannerData({
     required this.title,
     required this.subtitle,
     required this.gradientColors,

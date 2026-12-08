@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../../../../l10n/gen/app_localizations.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import '../../../categories/presentation/cubit/categories_cubit.dart';
 import '../../../products/presentation/cubit/products_cubit.dart';
@@ -58,11 +59,12 @@ class _SearchPageState extends State<SearchPage> {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
     return Scaffold(
       appBar: AppBar(
         title: TextField(
           controller: _queryController,
-          decoration: const InputDecoration(hintText: 'Search products...', border: InputBorder.none),
+          decoration: InputDecoration(hintText: l10n.searchHint, border: InputBorder.none),
           onChanged: (_) => _applyFilters(),
         ),
         actions: [
@@ -80,9 +82,9 @@ class _SearchPageState extends State<SearchPage> {
                         builder: (context, catState) {
                           return DropdownButtonFormField<String>(
                             initialValue: _selectedCategory,
-                            decoration: const InputDecoration(labelText: 'Category'),
+                            decoration: InputDecoration(labelText: l10n.category),
                             items: [
-                              const DropdownMenuItem(value: null, child: Text('All')),
+                              DropdownMenuItem(value: null, child: Text(l10n.all)),
                               ...catState.categories.map((c) => DropdownMenuItem(value: c.id, child: Text(c.name))),
                             ],
                             onChanged: (v) => setState(() => _selectedCategory = v),
@@ -92,12 +94,12 @@ class _SearchPageState extends State<SearchPage> {
                       const SizedBox(height: 12),
                       DropdownButtonFormField<ProductCondition>(
                         initialValue: _selectedCondition,
-                        decoration: const InputDecoration(labelText: 'Condition'),
-                        items: const [
-                          DropdownMenuItem(value: null, child: Text('All')),
-                          DropdownMenuItem(value: ProductCondition.newCondition, child: Text('New')),
-                          DropdownMenuItem(value: ProductCondition.used, child: Text('Used')),
-                          DropdownMenuItem(value: ProductCondition.refurbished, child: Text('Refurbished')),
+                        decoration: InputDecoration(labelText: l10n.condition),
+                        items: [
+                          DropdownMenuItem(value: null, child: Text(l10n.all)),
+                          DropdownMenuItem(value: ProductCondition.newCondition, child: Text(l10n.conditionNew)),
+                          DropdownMenuItem(value: ProductCondition.used, child: Text(l10n.conditionUsed)),
+                          DropdownMenuItem(value: ProductCondition.refurbished, child: Text(l10n.conditionRefurbished)),
                         ],
                         onChanged: (v) => setState(() => _selectedCondition = v),
                       ),
@@ -107,7 +109,7 @@ class _SearchPageState extends State<SearchPage> {
                           Expanded(
                             child: TextField(
                               controller: _minController,
-                              decoration: const InputDecoration(labelText: 'Min Price'),
+                              decoration: InputDecoration(labelText: l10n.minPrice),
                               keyboardType: TextInputType.number,
                             ),
                           ),
@@ -115,7 +117,7 @@ class _SearchPageState extends State<SearchPage> {
                           Expanded(
                             child: TextField(
                               controller: _maxController,
-                              decoration: const InputDecoration(labelText: 'Max Price'),
+                              decoration: InputDecoration(labelText: l10n.maxPrice),
                               keyboardType: TextInputType.number,
                             ),
                           ),
@@ -127,7 +129,7 @@ class _SearchPageState extends State<SearchPage> {
                           _applyFilters();
                           Navigator.pop(context);
                         },
-                        child: const Text('Apply'),
+                        child: Text(l10n.apply),
                       ),
                     ],
                   ),
@@ -143,7 +145,7 @@ class _SearchPageState extends State<SearchPage> {
             return const Center(child: CircularProgressIndicator());
           }
           if (state.products.isEmpty) {
-            return const EmptyState(icon: Icons.search_off_outlined, title: 'No products found');
+            return EmptyState(icon: Icons.search_off_outlined, title: l10n.noProductsFound);
           }
           return RefreshIndicator(
             onRefresh: () async => _applyFilters(),

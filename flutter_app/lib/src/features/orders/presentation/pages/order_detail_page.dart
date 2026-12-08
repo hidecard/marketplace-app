@@ -1,10 +1,45 @@
 import 'package:flutter/material.dart';
+import '../../../../../l10n/gen/app_localizations.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:intl/intl.dart';
 import '../../../auth/presentation/cubit/auth_cubit.dart';
 import '../../../orders/presentation/cubit/orders_cubit.dart';
 import '../../../shared/models/models.dart';
 import '../../../shared/services/firestore_service.dart';
+
+String _orderStatusLabel(OrderStatus status, AppLocalizations l10n) {
+  switch (status) {
+    case OrderStatus.pending:
+      return l10n.statusPending;
+    case OrderStatus.confirmed:
+      return l10n.statusConfirmed;
+    case OrderStatus.preparing:
+      return l10n.statusPreparing;
+    case OrderStatus.shipped:
+      return l10n.statusShipped;
+    case OrderStatus.outForDelivery:
+      return l10n.statusOutForDelivery;
+    case OrderStatus.delivered:
+      return l10n.statusDelivered;
+    case OrderStatus.completed:
+      return l10n.statusCompleted;
+    case OrderStatus.cancelled:
+      return l10n.statusCancelled;
+    case OrderStatus.rejected:
+      return l10n.statusRejected;
+  }
+}
+
+String _paymentStatusLabel(PaymentStatus status, AppLocalizations l10n) {
+  switch (status) {
+    case PaymentStatus.paid:
+      return l10n.paymentStatusPaid;
+    case PaymentStatus.refunded:
+      return l10n.paymentStatusRefunded;
+    case PaymentStatus.pending:
+      return l10n.paymentStatusPending;
+  }
+}
 
 class OrderDetailPage extends StatefulWidget {
   final String orderId;
@@ -38,20 +73,21 @@ class _OrderDetailPageState extends State<OrderDetailPage> {
   }
 
   Future<void> _updateStatus(OrderStatus status) async {
+    final l10n = AppLocalizations.of(context)!;
     if (_order == null) return;
     setState(() => _isUpdating = true);
     try {
       await context.read<OrdersCubit>().updateStatus(widget.orderId, status);
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Order marked as ${orderStatusToString(status)}')),
+          SnackBar(content: Text(l10n.orderStatusUpdated)),
         );
         _loadOrder();
       }
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Failed to update: $e')),
+          SnackBar(content: Text('${l10n.failedToUpdate}: $e')),
         );
       }
     } finally {
@@ -82,14 +118,15 @@ class _OrderDetailPageState extends State<OrderDetailPage> {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
     return Scaffold(
       appBar: AppBar(
-        title: _isLoading ? const Text('Loading...') : Text('Order #${_order?.orderNumber ?? widget.orderId}'),
+        title: _isLoading ? Text(l10n.loading) : Text('${l10n.orderNumber} #${_order?.orderNumber ?? widget.orderId}'),
       ),
       body: _isLoading
           ? const Center(child: CircularProgressIndicator())
           : _order == null
-              ? const Center(child: Text('Order not found'))
+              ? Center(child: Text(l10n.orderNotFound))
               : SingleChildScrollView(
                   padding: const EdgeInsets.all(16),
                   child: Column(
@@ -98,7 +135,7 @@ class _OrderDetailPageState extends State<OrderDetailPage> {
                       Row(
                         children: [
                           Chip(
-                            label: Text(orderStatusToString(_order!.status)),
+                            label: Text(_orderStatusLabel(_order!.status, l10n)),
                             backgroundColor: _statusColor(_order!.status).withValues(alpha: 0.2),
                           ),
                           const SizedBox(width: 12),
@@ -109,7 +146,7 @@ class _OrderDetailPageState extends State<OrderDetailPage> {
                         ],
                       ),
                       const SizedBox(height: 24),
-                      const Text('Items', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+                      Text(l10n.items, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
                       const SizedBox(height: 12),
                       ..._order!.items.map((item) => _OrderItemTile(item: item)),
                       const SizedBox(height: 24),
@@ -120,11 +157,11 @@ class _OrderDetailPageState extends State<OrderDetailPage> {
                         total: _order!.total,
                       ),
                       const SizedBox(height: 24),
-                      const Text('Shipping Address', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+                      Text(l10n.shippingAddress, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
                       const SizedBox(height: 8),
                       _AddressCard(address: _order!.shippingAddress),
                       const SizedBox(height: 24),
-                      const Text('Payment', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+                      Text(l10n.payment, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
                       const SizedBox(height: 8),
                       _PaymentInfoCard(
                         method: _order!.paymentMethod,
@@ -132,7 +169,7 @@ class _OrderDetailPageState extends State<OrderDetailPage> {
                       ),
                       if (_order!.note != null && _order!.note!.isNotEmpty) ...[
                         const SizedBox(height: 24),
-                        const Text('Note', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+                        Text(l10n.note, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
                         const SizedBox(height: 8),
                         Text(_order!.note!),
                       ],
@@ -210,18 +247,19 @@ class _SummaryCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
     return Card(
       child: Padding(
         padding: const EdgeInsets.all(16),
         child: Column(
           children: [
-            _SummaryRow(label: 'Subtotal', value: '$subtotal Ks'),
+            _SummaryRow(label: l10n.subtotal, value: '$subtotal Ks'),
             const SizedBox(height: 8),
-            _SummaryRow(label: 'Delivery Fee', value: '$deliveryFee Ks'),
+            _SummaryRow(label: l10n.deliveryFee, value: '$deliveryFee Ks'),
             const SizedBox(height: 8),
-            _SummaryRow(label: 'Discount', value: '-$discount Ks'),
+            _SummaryRow(label: l10n.discount, value: '-$discount Ks'),
             const Divider(),
-            _SummaryRow(label: 'Total', value: '$total Ks', isBold: true),
+            _SummaryRow(label: l10n.total, value: '$total Ks', isBold: true),
           ],
         ),
       ),
@@ -280,6 +318,7 @@ class _PaymentInfoCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
     return Card(
       child: Padding(
         padding: const EdgeInsets.all(16),
@@ -288,7 +327,7 @@ class _PaymentInfoCard extends StatelessWidget {
             Icon(_paymentIcon(method)),
             const SizedBox(width: 12),
             Expanded(
-              child: Text('${_paymentLabel(method)} · ${paymentStatusToString(status)}'),
+              child: Text('${_paymentLabel(method, l10n)} · ${_paymentStatusLabel(status, l10n)}'),
             ),
           ],
         ),
@@ -296,20 +335,20 @@ class _PaymentInfoCard extends StatelessWidget {
     );
   }
 
-  String _paymentLabel(PaymentMethod method) {
+  String _paymentLabel(PaymentMethod method, AppLocalizations l10n) {
     switch (method) {
       case PaymentMethod.cash:
-        return 'Cash';
+        return l10n.paymentCash;
       case PaymentMethod.kbzpay:
-        return 'KBZ Pay';
+        return l10n.paymentKbzPay;
       case PaymentMethod.wavepay:
-        return 'Wave Pay';
+        return l10n.paymentWavePay;
       case PaymentMethod.bankTransfer:
-        return 'Bank Transfer';
+        return l10n.paymentBankTransfer;
       case PaymentMethod.cod:
-        return 'COD';
+        return l10n.paymentCod;
       case PaymentMethod.other:
-        return 'Other';
+        return l10n.paymentOther;
     }
   }
 
@@ -339,6 +378,7 @@ class _ActionBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
     final auth = context.read<AuthCubit>().state;
     final isSeller = auth.shop?.id == order.shopId;
 
@@ -351,14 +391,14 @@ class _ActionBar extends StatelessWidget {
             ElevatedButton.icon(
               onPressed: () => onUpdateStatus(OrderStatus.confirmed),
               icon: const Icon(Icons.check), 
-              label: const Text('Confirm'),
+              label: Text(l10n.confirm),
             ),
             const SizedBox(width: 12),
             ElevatedButton.icon(
               onPressed: () => onUpdateStatus(OrderStatus.cancelled),
               style: ElevatedButton.styleFrom(backgroundColor: Colors.red, foregroundColor: Colors.white),
               icon: const Icon(Icons.close),
-              label: const Text('Reject'),
+              label: Text(l10n.reject),
             ),        
           ]);
         case OrderStatus.confirmed:
@@ -366,7 +406,7 @@ class _ActionBar extends StatelessWidget {
             ElevatedButton.icon(
               onPressed: () => onUpdateStatus(OrderStatus.preparing),
               icon: const Icon(Icons.pending),
-              label: const Text('Start Processing'),
+              label: Text(l10n.startProcessing),
             ),
           );
         case OrderStatus.preparing:
@@ -374,7 +414,7 @@ class _ActionBar extends StatelessWidget {
             ElevatedButton.icon(
               onPressed: () => onUpdateStatus(OrderStatus.shipped),
               icon: const Icon(Icons.local_shipping),
-              label: const Text('Mark Shipped'),
+              label: Text(l10n.markShipped),
             ),
           );
         case OrderStatus.shipped:
@@ -383,7 +423,7 @@ class _ActionBar extends StatelessWidget {
             ElevatedButton.icon(
               onPressed: () => onUpdateStatus(OrderStatus.delivered),
               icon: const Icon(Icons.check_circle),
-              label: const Text('Mark Delivered'),
+              label: Text(l10n.markDelivered),
             ),
           );
         case OrderStatus.delivered:

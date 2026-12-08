@@ -341,10 +341,10 @@
 
 ## 3. Flutter/Android App — Deferred Until Web Is Stable
 
-- [ ] Run Flutter/Dart analyze and tests in CI.
-- [ ] Create and complete `app_en.arb` and `app_my.arb` localization files.
-- [ ] Replace remaining hard-coded Flutter strings.
-- [ ] Align Flutter callable contracts with the hardened Web/backend schemas.
+- [ ] Run Flutter/Dart analyze and tests in CI. NOTE (Round 6, 2026-12-08, branch flutter-app-1): `.github/workflows/flutter.yml` created (flutter-action stable, pub get + gen-l10n + analyze + test, path-filtered to flutter_app/**), but `flutter pub get` still needs the user's approval in this VM (an earlier approval timed out unanswered) so analyze/test have NOT run yet — no `.dart_tool/package_config.json`. Static checks done instead: `dart format` parses all 96 Dart files clean, all relative imports resolve, all 105 l10n keys used exist in the ARBs. Widget smoke test updated for the localised login title; `flutter test` still to be run after `flutter pub get`.
+- [x] Create and complete `app_en.arb` and `app_my.arb` localization files. NOTE (Round 6): expanded 36 → 150 keys each, key sets match exactly, valid JSON, wired via `l10n.yaml` + delegates in `main.dart`.
+- [ ] Replace remaining hard-coded Flutter strings. NOTE (Round 6): replaced on home, cart, checkout, orders, order detail, profile, bottom nav, product card, search, login (105 of 150 keys used in Dart). Still hard-coded: most admin/business/chat/verification screens, `Qty: n`, `Ks` suffixes, `ORD-` prefix, `99+`.
+- [x] Align Flutter callable contracts with the hardened Web/backend schemas. NOTE (Round 6): new Laravel API client (`lib/src/core/api/` — `LaravelApiClient`, `LaravelAuthService`, `LaravelCatalogService`) + `FLUTTER_API_CONTRACT.md` mapping every callable/Firestore collection to Laravel endpoints; AuthCubit, Products/Categories/Shops cubits, BannerCarousel, login and phone-verification pages migrated to the Laravel API (hashed PhoneOtp challenge flow; fake client-side demo OTP removed). Backend gaps (no endpoint — not invented): offers, reviews, chat typing, FCM token registration, image upload, app_settings, cart API, reports creation, admin category write endpoints, admin shop detail for unverified shops. Tiny backend additions on the same branch: `GET /api/banners` + `shop_id`/`featured` product filters (2 new tests, 10 assertions passing; full Laravel suite 198 tests, 1058 assertions, 3 skipped).
 - [ ] Configure Android App Check with Play Integrity.
 - [ ] Configure Crashlytics or Sentry for Flutter.
 - [ ] Create and protect the real Android release signing key.

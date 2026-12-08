@@ -74,7 +74,7 @@ class _CreateShopPageState extends State<CreateShopPage> {
   Future<void> _create() async {
     if (!_formKey.currentState!.validate()) return;
     final auth = context.read<AuthCubit>();
-    final user = auth.state.firebaseUser;
+    final user = auth.state.appUser;
     if (user == null) return;
     setState(() => _loading = true);
     try {
@@ -96,8 +96,6 @@ class _CreateShopPageState extends State<CreateShopPage> {
         fromMap: (m) => Shop.fromMap(m, m['id'] as String),
       );
       await auth.setShop(shop);
-      // Refresh custom claims (shopId) so firestore rules accept this user as a member.
-      await user.getIdToken(true);
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Shop created! Now verify to unlock selling.')),

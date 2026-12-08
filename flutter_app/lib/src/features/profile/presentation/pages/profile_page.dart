@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../../../../l10n/gen/app_localizations.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 import '../../../auth/presentation/cubit/auth_cubit.dart';
@@ -8,8 +9,9 @@ class ProfilePage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
     return Scaffold(
-      appBar: AppBar(title: const Text('Profile')),
+      appBar: AppBar(title: Text(l10n.profile)),
       body: BlocBuilder<AuthCubit, AuthState>(
         builder: (context, state) {
           final user = state.appUser;
@@ -49,9 +51,9 @@ class ProfilePage extends StatelessWidget {
                             spacing: 6,
                             children: [
                               if (user.phoneVerified)
-                                _badge(context, 'Phone Verified', Colors.green),
+                                _badge(context, l10n.phoneVerified, Colors.green),
                               if (!user.phoneVerified && user.phoneNumber != null)
-                                _badge(context, 'Verify Phone', Colors.orange),
+                                _badge(context, l10n.verifyPhone, Colors.orange),
                             ],
                           ),
                         ],
@@ -66,7 +68,7 @@ class ProfilePage extends StatelessWidget {
                   child: ListTile(
                     leading: const Icon(Icons.store, color: Colors.indigo),
                     title: Text(shop.name, style: const TextStyle(fontWeight: FontWeight.w600)),
-                    subtitle: Text(shop.verified ? 'Verified shop' : 'Shop pending verification'),
+                    subtitle: Text(shop.verified ? l10n.verifiedShop : l10n.shopPendingVerification),
                     trailing: const Icon(Icons.chevron_right),
                     onTap: () => context.push('/business'),
                   ),
@@ -77,23 +79,23 @@ class ProfilePage extends StatelessWidget {
                   child: ElevatedButton.icon(
                     onPressed: () => context.push('/business/create-shop'),
                     icon: const Icon(Icons.add_business),
-                    label: const Text('Create Your Shop'),
+                    label: Text(l10n.createYourShop),
                   ),
                 ),
               const SizedBox(height: 8),
               const Divider(),
-              _tile(context, Icons.location_on_outlined, 'Addresses', '/addresses'),
-              _tile(context, Icons.favorite_border, 'Favorites', '/favorites'),
-              _tile(context, Icons.receipt_long_outlined, 'Orders', '/orders'),
-              _tile(context, Icons.local_offer_outlined, 'Offers', '/offers'),
-              _tile(context, Icons.chat_bubble_outline, 'Messages', '/chats'),
-              _tile(context, Icons.notifications_outlined, 'Notifications', '/notifications'),
-              _tile(context, Icons.verified_user_outlined, 'Verify Phone', '/verify-phone'),
-              _tile(context, Icons.help_outline, 'Help & Support', '/help'),
+              _tile(context, Icons.location_on_outlined, l10n.addresses, '/addresses'),
+              _tile(context, Icons.favorite_border, l10n.favorites, '/favorites'),
+              _tile(context, Icons.receipt_long_outlined, l10n.orders, '/orders'),
+              _tile(context, Icons.local_offer_outlined, l10n.offers, '/offers'),
+              _tile(context, Icons.chat_bubble_outline, l10n.messages, '/chats'),
+              _tile(context, Icons.notifications_outlined, l10n.notifications, '/notifications'),
+              _tile(context, Icons.verified_user_outlined, l10n.verifyPhone, '/verify-phone'),
+              _tile(context, Icons.help_outline, l10n.helpSupport, '/help'),
               const Divider(),
               ListTile(
                 leading: const Icon(Icons.logout, color: Colors.red),
-                title: const Text('Logout', style: TextStyle(color: Colors.red)),
+                title: Text(l10n.signOut, style: const TextStyle(color: Colors.red)),
                 onTap: () async {
                   await context.read<AuthCubit>().signOut();
                   if (context.mounted) context.go('/login');

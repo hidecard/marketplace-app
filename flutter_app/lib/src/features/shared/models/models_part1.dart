@@ -1,13 +1,69 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 
-enum UserRole { user, admin }
+// ---------------------------------------------------------------------------
+// Shared Laravel JSON helpers (used by models_part2.dart / models_part3.dart
+// too — they import this file). Laravel sends snake_case keys, integer ids
+// and ISO-8601 date strings; money arrives as decimal strings ("15000.00").
+// These helpers normalise all of that into the Flutter models' types.
+// ---------------------------------------------------------------------------
+
+/// Integer or numeric-string id → String (Flutter models use String ids).
+String laravelIdFromJson(dynamic value, [String fallback = '']) =>
+    value == null ? fallback : value.toString();
+
+/// num or numeric string (Laravel decimal columns serialise as strings)
+/// → double.
+double laravelDoubleFromJson(dynamic value, [double fallback = 0]) {
+  if (value is num) return value.toDouble();
+  if (value is String) return double.tryParse(value) ?? fallback;
+  return fallback;
+}
+
+/// num or numeric string → int.
+int laravelIntFromJson(dynamic value, [int fallback = 0]) {
+  if (value is num) return value.toInt();
+  if (value is String) return int.tryParse(value) ?? fallback;
+  return fallback;
+}
+
+/// ISO-8601 date string → DateTime (null when absent/unparseable).
+/// Also accepts a Firestore [Timestamp] so the same factory tolerates
+/// legacy maps.
+DateTime? laravelDateFromJson(dynamic value) {
+  if (value is String) return DateTime.tryParse(value);
+  if (value is Timestamp) return value.toDate();
+  return null;
+}
+
+/// JSON list of strings (tolerates a missing / non-list value).
+List<String> laravelStringListFromJson(dynamic value) =>
+    (value as List?)?.map((e) => e.toString()).toList() ?? const [];
+
+enum UserRole { user, seller, admin }
 
 enum UserStatus { active, suspended, banned }
 
-UserRole userRoleFromString(String? s) =>
-    s == 'admin' ? UserRole.admin : UserRole.user;
+UserRole userRoleFromString(String? s) {
+  switch (s) {
+    case 'admin':
+      return UserRole.admin;
+    case 'seller':
+      return UserRole.seller;
+    default:
+      return UserRole.user;
+  }
+}
 
-String userRoleToString(UserRole r) => r == UserRole.admin ? 'admin' : 'user';
+String userRoleToString(UserRole r) {
+  switch (r) {
+    case UserRole.admin:
+      return 'admin';
+    case UserRole.seller:
+      return 'seller';
+    default:
+      return 'user';
+  }
+}
 
 UserStatus userStatusFromString(String? s) {
   switch (s) {
@@ -62,6 +118,8 @@ class AppUser {
 
   bool get isAdmin => role == UserRole.admin;
 
+  bool get isSeller => role == UserRole.seller;
+
   factory AppUser.fromMap(Map<String, dynamic> m, String uid) => AppUser(
         uid: uid,
         email: m['email'] as String?,
@@ -75,6 +133,27 @@ class AppUser {
         fcmToken: m['fcmToken'] as String?,
         createdAt: (m['createdAt'] as Timestamp?)?.toDate(),
         updatedAt: (m['updatedAt'] as Timestamp?)?.toDate(),
+      );
+
+  /// Parse a Laravel user object: integer `id` → [uid], `name` →
+  /// [displayName], `phone_number` → [phoneNumber], `role` is one of
+  /// `user|seller|admin`, `status` is `active|suspended|banned`.
+  /// Laravel has no avatar / FCM-token / shop-verified fields on the user
+  /// itself (shop verification lives on the Shop), so those stay null /
+  /// false here.
+  factory AppUser.fromJson(Map<String, dynamic> m) => AppUser(
+        uid: laravelIdFromJson(m['id']),
+        email: m['email'] as String?,
+        phoneNumber: m['phone_number'] as String?,
+        displayName: m['name'] as String? ?? '',
+        photoURL: m['avatar_url'] as String? ?? m['photo_url'] as String?,
+        role: userRoleFromString(m['role'] as String?),
+        phoneVerified: m['phone_verified'] as bool? ?? false,
+        shopVerified: false,
+        status: userStatusFromString(m['status'] as String?),
+        fcmToken: null,
+        createdAt: laravelDateFromJson(m['created_at']),
+        updatedAt: laravelDateFromJson(m['updated_at']),
       );
 
   Map<String, dynamic> toMap() => {
@@ -221,6 +300,59 @@ class Shop {
         createdAt: (m['createdAt'] as Timestamp?)?.toDate(),
         updatedAt: (m['updatedAt'] as Timestamp?)?.toDate(),
       );
+
+  /// Parse a Laravel shop object: integer `id`/`owner_id` → String,
+  /// `logo_url` → [logo], `cover_url` → [coverImage], `latitude` /
+  /// `longitude` are decimal strings, social links are flat `*_url`
+  /// fields, `verification_status` is `pending|approved|rejected`.
+  ///
+  /// Field mismatches to know about: Laravel shops have NO `city` /
+  /// `region` / `email` columns (those stay empty here; the nested
+  /// `owner` object on detail responses carries only `id` + `name`),
+  /// and there is no rating / review / sales / follower count on the
+  /// shop payload except `active_products_count` on list responses,
+  /// which maps to [totalProducts].
+  factory Shop.fromJson(Map<String, dynamic> m) {
+    final owner = m['owner'];
+    return Shop(
+      id: laravelIdFromJson(m['id']),
+      ownerId: laravelIdFromJson(m['owner_id']),
+      name: m['name'] as String? ?? '',
+      slug: m['slug'] as String? ?? '',
+      description: m['description'] as String? ?? '',
+      logo: m['logo_url'] as String?,
+      coverImage: m['cover_url'] as String?,
+      phone: m['phone'] as String? ?? '',
+      email: owner is Map<String, dynamic>
+          ? owner['email'] as String? ?? ''
+          : '',
+      address: m['address'] as String? ?? '',
+      city: m['city'] as String? ?? '',
+      region: m['region'] as String? ?? '',
+      lat: m['latitude'] == null
+          ? null
+          : laravelDoubleFromJson(m['latitude']),
+      lng: m['longitude'] == null
+          ? null
+          : laravelDoubleFromJson(m['longitude']),
+      socialLinks: ShopSocialLinks(
+        facebook: m['facebook_url'] as String?,
+        instagram: m['instagram_url'] as String?,
+        tiktok: m['tiktok_url'] as String?,
+        website: m['website_url'] as String?,
+      ),
+      verified: m['verified'] as bool? ?? false,
+      verificationStatus:
+          shopVerificationFromString(m['verification_status'] as String?),
+      rating: 0,
+      totalReviews: 0,
+      totalProducts: laravelIntFromJson(m['active_products_count']),
+      totalSales: 0,
+      totalFollowers: 0,
+      createdAt: laravelDateFromJson(m['created_at']),
+      updatedAt: laravelDateFromJson(m['updated_at']),
+    );
+  }
 
   Map<String, dynamic> toMap() => {
         'ownerId': ownerId,
@@ -416,6 +548,42 @@ class Product {
         updatedAt: (m['updatedAt'] as Timestamp?)?.toDate(),
       );
 
+  /// Parse a Laravel product object: integer `id`/`shop_id`/`seller_id`
+  /// → String, `price` / `cost_price` are decimal strings,
+  /// `category_id` is a string column (falls back to the integer
+  /// `category_ref_id`).
+  ///
+  /// Laravel has BOTH `name` and `title` columns (`title` is backfilled
+  /// from `name`); `name` wins, `title` is the fallback. There is no
+  /// `compare_price` / `sku` / `barcode` / `weight` / `views` column on
+  /// Laravel — those stay null / 0 here (use
+  /// `POST /api/analytics/track` with `product_view` instead of a views
+  /// counter).
+  factory Product.fromJson(Map<String, dynamic> m) => Product(
+        id: laravelIdFromJson(m['id']),
+        shopId: laravelIdFromJson(m['shop_id']),
+        sellerId: laravelIdFromJson(m['seller_id']),
+        title: (m['name'] as String?) ?? (m['title'] as String?) ?? '',
+        description: m['description'] as String? ?? '',
+        price: laravelDoubleFromJson(m['price']),
+        comparePrice: null,
+        costPrice: m['cost_price'] == null
+            ? null
+            : laravelDoubleFromJson(m['cost_price']),
+        categoryId: (m['category_id'] as String?) ??
+            laravelIdFromJson(m['category_ref_id']),
+        images: laravelStringListFromJson(m['images']),
+        condition: productConditionFromString(m['condition'] as String?),
+        stock: laravelIntFromJson(m['stock']),
+        sku: null,
+        barcode: null,
+        weight: null,
+        status: productStatusFromString(m['status'] as String?),
+        views: 0,
+        createdAt: laravelDateFromJson(m['created_at']),
+        updatedAt: laravelDateFromJson(m['updated_at']),
+      );
+
   Map<String, dynamic> toMap() => {
         'shopId': shopId,
         'sellerId': sellerId,
@@ -471,6 +639,24 @@ class Address {
         city: m['city'] as String? ?? '',
         region: m['region'] as String? ?? '',
         isDefault: m['isDefault'] as bool? ?? false,
+      );
+
+  /// Parse a Laravel address object: integer `id`/`user_id` → String,
+  /// and NOTE the recipient field is `recipient_name` on Laravel (not
+  /// `name`). `postal_code` / `latitude` / `longitude` exist on Laravel
+  /// but have no field on this model.
+  factory Address.fromJson(Map<String, dynamic> m) => Address(
+        id: laravelIdFromJson(m['id']),
+        userId: m['user_id'] == null
+            ? null
+            : laravelIdFromJson(m['user_id']),
+        label: m['label'] as String? ?? '',
+        name: (m['recipient_name'] as String?) ?? (m['name'] as String?) ?? '',
+        phone: m['phone'] as String? ?? '',
+        address: m['address'] as String? ?? '',
+        city: m['city'] as String? ?? '',
+        region: m['region'] as String? ?? '',
+        isDefault: m['is_default'] as bool? ?? false,
       );
 
   Map<String, dynamic> toMap() => {
