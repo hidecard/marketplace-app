@@ -10,6 +10,7 @@ use App\Models\User;
 use App\Support\ProductImages;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Inertia\Inertia;
@@ -39,7 +40,13 @@ class ProductController extends Controller
         $data['seller_id'] = $request->user()->id;
         $data['shop_id'] = $request->user()->shop?->id;
         $data['slug'] = $this->slug($data['title']);
-        Product::create($data);
+        if (($key = $request->string('idempotency_key')->toString()) !== '' && Cache::has($this->idempotencyCacheKey($request->user()->id, 'product-'.$key))) {
+            return redirect('/seller/products')->with('success', 'Product created successfully.');
+        }
+        $product = Product::create($data);
+        if (($key = $request->string('idempotency_key')->toString()) !== '') {
+            Cache::put($this->idempotencyCacheKey($request->user()->id, 'product-'.$key), $product->id, now()->addDay());
+        }
 
         return redirect('/seller/products')->with('success', 'Product created successfully.');
     }
@@ -85,7 +92,13 @@ class ProductController extends Controller
     {
         $data = $this->adminValidated($request);
         $data['slug'] = $this->slug($data['title']);
-        Product::create($data);
+        if (($key = $request->string('idempotency_key')->toString()) !== '' && Cache::has($this->idempotencyCacheKey($request->user()->id, 'admin-product-'.$key))) {
+            return redirect('/admin/products')->with('success', 'Product created successfully.');
+        }
+        $product = Product::create($data);
+        if (($key = $request->string('idempotency_key')->toString()) !== '') {
+            Cache::put($this->idempotencyCacheKey($request->user()->id, 'admin-product-'.$key), $product->id, now()->addDay());
+        }
 
         return redirect('/admin/products')->with('success', 'Product created successfully.');
     }
@@ -104,6 +117,11 @@ class ProductController extends Controller
     public function adminDestroy(Product $product): RedirectResponse
     {
         return $this->removeProduct($product);
+    }
+
+    private function idempotencyCacheKey(int $userId, string $key): string
+    {
+        return 'web-idempotency:'.$userId.':'.hash('sha256', $key);
     }
 
     private function validated(Request $request, bool $partial = false): array

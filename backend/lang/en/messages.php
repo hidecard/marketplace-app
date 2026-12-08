@@ -1,0 +1,27 @@
+<?php
+
+return [
+    'user_status_changed' => 'User status changed to :status.',
+    'product_status_changed' => 'Product :status.',
+    'order_status_changed' => 'Order status changed to :status.',
+    'shop_suspended' => 'Shop suspended.',
+    'shop_reactivated' => 'Shop reactivated.',
+    'address_saved' => 'Address saved.',
+    'address_removed' => 'Address removed.',
+    'category_created' => 'Category created.',
+    'category_updated' => 'Category updated.',
+    'category_deleted' => 'Category deleted.',
+    'category_visibility_updated' => 'Category visibility updated.',
+    'phone_login_no_account' => 'No account found with this phone number. Sign up first.',
+    'phone_otp_wait' => 'Please wait before requesting another code.',
+    'phone_not_configured' => 'Phone verification is not configured yet. Please contact support.',
+    'phone_code_sent' => 'Verification code sent. Enter the code from your SMS or verification provider.',
+    'otp_invalid' => 'The code is invalid, expired, or has reached its attempt limit.',
+    'signed_in' => 'Signed in successfully.',
+    'account_inactive' => 'This account is not active.',
+    'profile_updated' => 'Profile updated successfully.',
+    'profile_completed' => 'Profile completed successfully.',
+    'phone_verified_success' => 'Phone number verified. You can now complete your profile.',
+    'password_reset_success' => 'Password reset successfully.',
+    'password_reset_link_sent' => 'Password reset link sent. Check your email.',
+];

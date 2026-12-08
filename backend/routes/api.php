@@ -43,12 +43,12 @@ Route::prefix('auth')->group(function (): void {
     Route::post('/verify-otp', [AuthController::class, 'verifyOtp'])->middleware('throttle:10,1');
     Route::middleware(['auth:sanctum', 'active.user'])->group(function (): void {
         Route::get('/me', [AuthController::class, 'me']);
-        Route::post('/logout', [AuthController::class, 'logout']);
-        Route::post('/logout-all', [AuthController::class, 'logoutAll']);
-        Route::patch('/profile', [AuthController::class, 'updateProfile']);
+        Route::post('/logout', [AuthController::class, 'logout'])->middleware('throttle:30,1');
+        Route::post('/logout-all', [AuthController::class, 'logoutAll'])->middleware('throttle:30,1');
+        Route::patch('/profile', [AuthController::class, 'updateProfile'])->middleware('throttle:20,1');
         Route::post('/phone/verify', [AuthController::class, 'verifyPhoneOtp'])->middleware('throttle:10,1');
-        Route::post('/profile/complete', [AuthController::class, 'completeProfile']);
-        Route::post('/change-password', [AuthController::class, 'changePassword']);
+        Route::post('/profile/complete', [AuthController::class, 'completeProfile'])->middleware('throttle:10,1');
+        Route::post('/change-password', [AuthController::class, 'changePassword'])->middleware('throttle:5,1');
         Route::post('/link-phone', [AuthController::class, 'linkPhone'])->middleware('throttle:5,1');
     });
 });
@@ -62,35 +62,35 @@ Route::middleware(['auth:sanctum', 'active.user'])->group(function (): void {
     Route::post('/conversations/{conversation}/messages', [ChatController::class, 'send'])->middleware('throttle:60,1');
     Route::post('/conversations/{conversation}/read', [ChatController::class, 'markRead'])->middleware('throttle:30,1');
     Route::get('/notifications', [NotificationController::class, 'index']);
-    Route::post('/notifications/{notification}/read', [NotificationController::class, 'markRead']);
-    Route::post('/notifications/read-all', [NotificationController::class, 'markAllRead']);
+    Route::post('/notifications/{notification}/read', [NotificationController::class, 'markRead'])->middleware('throttle:30,1');
+    Route::post('/notifications/read-all', [NotificationController::class, 'markAllRead'])->middleware('throttle:30,1');
     Route::post('/analytics/track', [AnalyticsController::class, 'track'])->middleware('throttle:100,1');
 
     // Favorites
     Route::get('/favorites', [FavoriteController::class, 'index']);
     Route::post('/favorites', [FavoriteController::class, 'store'])->middleware('throttle:30,1');
     Route::post('/favorites/check', [FavoriteController::class, 'check'])->middleware('throttle:60,1');
-    Route::delete('/favorites/{favorite}', [FavoriteController::class, 'destroy']);
+    Route::delete('/favorites/{favorite}', [FavoriteController::class, 'destroy'])->middleware('throttle:30,1');
 
     // Shop Followers
     Route::get('/shops/followed', [ShopFollowerController::class, 'index']);
     Route::post('/shops/follow', [ShopFollowerController::class, 'store'])->middleware('throttle:30,1');
     Route::post('/shops/follow/check', [ShopFollowerController::class, 'check'])->middleware('throttle:60,1');
-    Route::delete('/shops/follow/{follower}', [ShopFollowerController::class, 'destroy']);
+    Route::delete('/shops/follow/{follower}', [ShopFollowerController::class, 'destroy'])->middleware('throttle:30,1');
     Route::get('/shops/{shop}/followers', [ShopFollowerController::class, 'followers']);
 
     // Addresses
     Route::get('/addresses', [AddressController::class, 'index']);
     Route::post('/addresses', [AddressController::class, 'store'])->middleware('throttle:20,1');
-    Route::put('/addresses/{address}', [AddressController::class, 'update']);
-    Route::delete('/addresses/{address}', [AddressController::class, 'destroy']);
-    Route::post('/addresses/{address}/default', [AddressController::class, 'setDefault']);
+    Route::put('/addresses/{address}', [AddressController::class, 'update'])->middleware('throttle:20,1');
+    Route::delete('/addresses/{address}', [AddressController::class, 'destroy'])->middleware('throttle:20,1');
+    Route::post('/addresses/{address}/default', [AddressController::class, 'setDefault'])->middleware('throttle:30,1');
 });
 
 Route::middleware(['auth:sanctum', 'active.user'])->prefix('shop')->group(function (): void {
     Route::get('/me', [ShopController::class, 'showMine']);
-    Route::post('/', [ShopController::class, 'store'])->middleware('role:user,admin');
-    Route::patch('/me', [ShopController::class, 'updateMine']);
+    Route::post('/', [ShopController::class, 'store'])->middleware(['role:user,admin', 'throttle:5,1']);
+    Route::patch('/me', [ShopController::class, 'updateMine'])->middleware('throttle:20,1');
 });
 
 // Verification submission must stay open to sellers whose shop is not yet
@@ -116,8 +116,8 @@ Route::middleware(['auth:sanctum', 'verified.seller.or.admin'])->prefix('busines
     Route::get('/print-jobs', [PrintJobController::class, 'index']);
     Route::post('/print-jobs', [PrintJobController::class, 'store'])->middleware('throttle:30,1');
     Route::post('/print-jobs/{printJob}/retry', [PrintJobController::class, 'retry'])->middleware('throttle:30,1');
-    Route::post('/print-jobs/{printJob}/printed', [PrintJobController::class, 'markPrinted']);
-    Route::post('/print-jobs/{printJob}/discard', [PrintJobController::class, 'discard']);
+    Route::post('/print-jobs/{printJob}/printed', [PrintJobController::class, 'markPrinted'])->middleware('throttle:30,1');
+    Route::post('/print-jobs/{printJob}/discard', [PrintJobController::class, 'discard'])->middleware('throttle:30,1');
     Route::get('/expenses', [BusinessController::class, 'expenses']);
     Route::post('/expenses', [BusinessController::class, 'createExpense'])->middleware('throttle:20,1');
     Route::delete('/expenses/{expense}', [BusinessController::class, 'deleteExpense'])->middleware('throttle:20,1');
@@ -134,7 +134,7 @@ Route::middleware(['auth:sanctum', 'active.user'])->group(function (): void {
 });
 
 Route::middleware(['auth:sanctum', 'role:seller,admin'])->group(function (): void {
-    Route::patch('/orders/{order}/status', [OrderController::class, 'updateStatus']);
+    Route::patch('/orders/{order}/status', [OrderController::class, 'updateStatus'])->middleware('throttle:30,1');
 });
 
 Route::middleware(['auth:sanctum', 'admin'])->prefix('admin')->group(function (): void {
@@ -143,8 +143,8 @@ Route::middleware(['auth:sanctum', 'admin'])->prefix('admin')->group(function ()
     Route::get('/verifications/{verification}', [VerificationController::class, 'show']);
     Route::post('/verifications/{verification}/review', [VerificationController::class, 'review'])->middleware('throttle:30,1');
     Route::get('/reports/summary', [ReportController::class, 'summary']);
-    Route::apiResource('/delivery-fees', DeliveryFeeController::class)->only(['index', 'store', 'update', 'destroy']);
-    Route::apiResource('/coupons', CouponController::class)->only(['index', 'store', 'update', 'destroy']);
+    Route::apiResource('/delivery-fees', DeliveryFeeController::class)->only(['index', 'store', 'update', 'destroy'])->middleware('throttle:30,1');
+    Route::apiResource('/coupons', CouponController::class)->only(['index', 'store', 'update', 'destroy'])->middleware('throttle:30,1');
 });
 
 Route::middleware(['auth:sanctum', 'active.user'])->prefix('coupons')->group(function (): void {

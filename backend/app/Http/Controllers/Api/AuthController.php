@@ -46,10 +46,10 @@ class AuthController extends Controller
 
         $user = User::where('email', $credentials['email'])->first();
         if (! $user || ! Hash::check($credentials['password'], $user->password)) {
-            throw ValidationException::withMessages(['email' => ['The provided credentials are incorrect.']]);
+            throw ValidationException::withMessages(['email' => [__('auth.failed')]]);
         }
         if ($user->status !== 'active') {
-            return response()->json(['message' => 'This account is not active.', 'status' => $user->status], 403);
+            return response()->json(['message' => __('messages.account_inactive'), 'status' => $user->status], 403);
         }
 
         return $this->tokenResponse($user, 'web');
@@ -184,21 +184,21 @@ class AuthController extends Controller
         $purpose = $data['purpose'];
 
         if ($purpose === 'verification') {
-            $existingUser = User::where('phone_number', $phoneNumber)->first();
+            $existingUser = $this->findUserByPhone($phoneNumber);
             if ($existingUser && $existingUser->phone_verified) {
                 return response()->json(['message' => 'This phone number is already verified.'], 422);
             }
         }
 
         if ($purpose === 'login') {
-            $user = User::where('phone_number', $phoneNumber)->first();
+            $user = $this->findUserByPhone($phoneNumber);
             if (! $user) {
                 return response()->json(['message' => 'No account found with this phone number.'], 404);
             }
         }
 
         if ($purpose === 'password_reset') {
-            $user = User::where('phone_number', $phoneNumber)->first();
+            $user = $this->findUserByPhone($phoneNumber);
             if (! $user) {
                 return response()->json(['message' => 'No account found with this phone number.'], 404);
             }
@@ -248,14 +248,14 @@ class AuthController extends Controller
         }
 
         if ($purpose === 'verification') {
-            $user = User::where('phone_number', $phoneNumber)->first();
+            $user = $this->findUserByPhone($phoneNumber);
             if ($user) {
                 $user->update(['phone_verified' => true, 'phone_number' => $phoneNumber]);
             }
         }
 
         if ($purpose === 'login') {
-            $user = User::where('phone_number', $phoneNumber)->first();
+            $user = $this->findUserByPhone($phoneNumber);
             if (! $user || $user->status !== 'active') {
                 return response()->json(['message' => 'Account not found or inactive.'], 404);
             }
@@ -264,7 +264,7 @@ class AuthController extends Controller
         }
 
         if ($purpose === 'password_reset') {
-            $user = User::where('phone_number', $phoneNumber)->first();
+            $user = $this->findUserByPhone($phoneNumber);
             if (! $user) {
                 return response()->json(['message' => 'Account not found.'], 404);
             }
@@ -301,7 +301,7 @@ class AuthController extends Controller
             return response()->json(['message' => 'Invalid or expired OTP.'], 422);
         }
 
-        $existingUser = User::where('phone_number', $phoneNumber)->first();
+        $existingUser = $this->findUserByPhone($phoneNumber);
         if ($existingUser && $existingUser->id !== $request->user()->id) {
             return response()->json(['message' => 'This phone number is already linked to another account.'], 422);
         }
@@ -376,6 +376,24 @@ class AuthController extends Controller
         ], $status);
     }
 
+    /** @return list<string> */
+    private function phoneCandidates(string $phoneNumber): array
+    {
+        $normalized = $this->normalizePhoneNumber($phoneNumber);
+        $candidates = [$normalized];
+        if (str_starts_with($normalized, '+95')) {
+            $candidates[] = '0'.substr($normalized, 3);
+            $candidates[] = substr($normalized, 3);
+        }
+
+        return array_values(array_unique($candidates));
+    }
+
+    private function findUserByPhone(string $phoneNumber): ?User
+    {
+        return User::whereIn('phone_number', $this->phoneCandidates($phoneNumber))->first();
+    }
+
     private function normalizePhoneNumber(string $phoneNumber): string
     {
         // Remove all non-digit characters except +
@@ -384,6 +402,12 @@ class AuthController extends Controller
         // Handle Myanmar numbers: +959xxxxxxxxx or 09xxxxxxxxx
         if (str_starts_with($cleaned, '+959')) {
             return $cleaned;
+        }
+        if (str_starts_with($cleaned, '+950')) {
+            return '+959'.substr($cleaned, 4);
+        }
+        if (str_starts_with($cleaned, '9590')) {
+            return '+959'.substr($cleaned, 4);
         }
         if (str_starts_with($cleaned, '959')) {
             return '+'.$cleaned;

@@ -9,6 +9,7 @@ use App\Models\ShopFollower;
 use App\Support\ProductImages;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -85,8 +86,19 @@ class ShopController extends Controller
     public function toggleFollow(Request $request, Shop $shop): RedirectResponse
     {
         abort_unless($shop->verified && $shop->status === 'active', 404);
+        // A follow toggle is not idempotent: a replayed double-click would
+        // unfollow again. An optional idempotency_key makes a replay a no-op.
+        $key = $request->string('idempotency_key')->toString();
+        $cacheKey = 'web-idempotency:'.$request->user()->id.':'.hash('sha256', 'follow-'.$key);
+        if ($key !== '' && Cache::has($cacheKey)) {
+            return back();
+        }
         $follower = ShopFollower::where('user_id', $request->user()->id)->where('shop_id', $shop->id)->first();
         $follower ? $follower->delete() : ShopFollower::create(['user_id' => $request->user()->id, 'shop_id' => $shop->id]);
+        if ($key !== '') {
+            Cache::put($cacheKey, $shop->id, now()->addDay());
+        }
+
         return back()->with('success', $follower ? 'Shop unfollowed.' : 'Shop followed.');
     }
 
@@ -102,6 +114,7 @@ class ShopController extends Controller
             'product_id' => null,
             'order_id' => null,
         ], ['last_message_at' => now()]);
+
         return redirect()->route('chats.show', $conversation);
     }
 }

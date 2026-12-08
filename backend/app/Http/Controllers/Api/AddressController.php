@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Address;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
 
 class AddressController extends Controller
 {
@@ -32,7 +33,16 @@ class AddressController extends Controller
             'latitude' => ['sometimes', 'nullable', 'numeric', 'between:-90,90'],
             'longitude' => ['sometimes', 'nullable', 'numeric', 'between:-180,180'],
             'is_default' => ['sometimes', 'boolean'],
+            'idempotency_key' => ['sometimes', 'nullable', 'string', 'max:100', 'regex:/^[A-Za-z0-9._:-]+$/'],
         ]);
+        $key = $data['idempotency_key'] ?? null;
+        unset($data['idempotency_key']);
+        if ($key) {
+            $cachedId = Cache::get('web-idempotency:'.$request->user()->id.':'.hash('sha256', 'api-address-'.$key));
+            if ($cachedId && $existing = Address::where('user_id', $request->user()->id)->find($cachedId)) {
+                return response()->json(['address' => $existing], 201);
+            }
+        }
 
         if ($data['is_default'] ?? false) {
             Address::where('user_id', $request->user()->id)
@@ -44,6 +54,9 @@ class AddressController extends Controller
             'user_id' => $request->user()->id,
             ...$data,
         ]);
+        if ($key) {
+            Cache::put('web-idempotency:'.$request->user()->id.':'.hash('sha256', 'api-address-'.$key), $address->id, now()->addDay());
+        }
 
         return response()->json(['address' => $address], 201);
     }

@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Web;
 
 use App\Http\Controllers\Controller;
 use App\Models\Order;
+use App\Models\PhoneOtp;
 use App\Models\PhoneOtpChallenge;
 use App\Models\Shop;
 use App\Models\User;
@@ -37,7 +38,7 @@ class AuthController extends Controller
     {
         $credentials = $request->validate(['email' => ['required', 'email'], 'password' => ['required', 'string'], 'remember' => ['nullable', 'boolean']]);
         if (! Auth::attempt(['email' => $credentials['email'], 'password' => $credentials['password'], 'status' => User::STATUS_ACTIVE], (bool) ($credentials['remember'] ?? false))) {
-            return back()->withErrors(['email' => 'These credentials do not match our records or the account is inactive.'])->onlyInput('email');
+            return back()->withErrors(['email' => __('auth.failed')])->onlyInput('email');
         }
         $request->session()->regenerate();
 
@@ -94,7 +95,7 @@ class AuthController extends Controller
         Auth::login($user);
         $request->session()->regenerate();
 
-        return redirect('/dashboard')->with('success', 'Password reset successfully.');
+        return redirect('/dashboard')->with('success', __('messages.password_reset_success'));
     }
 
     public function sendPasswordReset(Request $request): RedirectResponse
@@ -105,7 +106,7 @@ class AuthController extends Controller
             return back()->withErrors(['email' => __($status)]);
         }
 
-        return back()->with('success', 'Password reset link sent. Check your email.');
+        return back()->with('success', __('messages.password_reset_link_sent'));
     }
 
     public function logout(Request $request): RedirectResponse
@@ -115,6 +116,104 @@ class AuthController extends Controller
         $request->session()->regenerateToken();
 
         return redirect('/');
+    }
+
+    /**
+     * Guest phone sign-in, step 1: send a hashed PhoneOtp (purpose=login).
+     * The code is delivered out-of-band only (SMS provider in production;
+     * the log driver in local/testing, like the API send-otp flow) and is
+     * never returned in the response or stored in plain text.
+     */
+    public function requestPhoneLoginOtp(Request $request): RedirectResponse
+    {
+        $data = $request->validate(['phone_number' => ['required', 'string', 'max:30']]);
+        $phone = $this->normalizePhoneNumber($data['phone_number']);
+        $user = $this->findUserByPhone($phone);
+        if (! $user || $user->status !== User::STATUS_ACTIVE) {
+            return back()->withErrors(['phone_number' => __('messages.phone_login_no_account')])->onlyInput('phone_number');
+        }
+        if (PhoneOtp::where('phone_number', $phone)->where('purpose', 'login')->where('verified_at', null)->where('created_at', '>=', now()->subSeconds(60))->exists()) {
+            return back()->withErrors(['phone_number' => __('messages.phone_otp_wait')])->onlyInput('phone_number');
+        }
+        if ((string) config('services.phone_otp.driver', 'log') === 'log' && app()->environment('production')) {
+            return back()->withErrors(['phone_number' => __('messages.phone_not_configured')])->onlyInput('phone_number');
+        }
+        $otp = PhoneOtp::createOtp($phone, 'login');
+        if (app()->environment('local', 'testing')) {
+            Log::info('Phone login OTP generated for local development', ['phone_number' => $phone, 'code' => $otp->plainCode]);
+        }
+
+        return back()->with('success', __('messages.phone_code_sent'))->onlyInput('phone_number');
+    }
+
+    /**
+     * Guest phone sign-in, step 2: verify the code against the bcrypt
+     * hash and sign the matching account in with a session.
+     */
+    public function verifyPhoneLogin(Request $request): RedirectResponse
+    {
+        $data = $request->validate(['phone_number' => ['required', 'string', 'max:30'], 'code' => ['required', 'digits:6'], 'remember' => ['nullable', 'boolean']]);
+        $phone = $this->normalizePhoneNumber($data['phone_number']);
+        $otp = PhoneOtp::where('phone_number', $phone)->where('purpose', 'login')->where('verified_at', null)->where('expires_at', '>', now())->latest()->first();
+        if (! $otp || ! $otp->verify($data['code'])) {
+            throw ValidationException::withMessages(['code' => __('messages.otp_invalid')]);
+        }
+        $user = $this->findUserByPhone($phone);
+        if (! $user || $user->status !== User::STATUS_ACTIVE) {
+            return back()->withErrors(['phone_number' => __('messages.phone_login_no_account')])->onlyInput('phone_number');
+        }
+        Auth::login($user, (bool) ($data['remember'] ?? false));
+        $request->session()->regenerate();
+
+        return redirect()->intended('/dashboard')->with('success', __('messages.signed_in'));
+    }
+
+    /**
+     * Users register with a raw local number (09…) while OTPs are stored
+     * normalised (+959…). Match either spelling so a phone login works
+     * whichever form the account was created with.
+     */
+    private function normalizePhoneNumber(string $phoneNumber): string
+    {
+        $cleaned = preg_replace('/[^\d+]/', '', $phoneNumber) ?? '';
+        if (str_starts_with($cleaned, '+959')) {
+            return $cleaned;
+        }
+        if (str_starts_with($cleaned, '+950')) {
+            return '+959'.substr($cleaned, 4);
+        }
+        if (str_starts_with($cleaned, '9590')) {
+            return '+959'.substr($cleaned, 4);
+        }
+        if (str_starts_with($cleaned, '959')) {
+            return '+'.$cleaned;
+        }
+        if (str_starts_with($cleaned, '09')) {
+            return '+95'.substr($cleaned, 1);
+        }
+        if (str_starts_with($cleaned, '9') && strlen($cleaned) === 9) {
+            return '+959'.$cleaned;
+        }
+
+        return $cleaned;
+    }
+
+    /** @return list<string> */
+    private function phoneCandidates(string $phoneNumber): array
+    {
+        $normalized = $this->normalizePhoneNumber($phoneNumber);
+        $candidates = [$normalized];
+        if (str_starts_with($normalized, '+95')) {
+            $candidates[] = '0'.substr($normalized, 3);
+            $candidates[] = substr($normalized, 3);
+        }
+
+        return array_values(array_unique($candidates));
+    }
+
+    private function findUserByPhone(string $phoneNumber): ?User
+    {
+        return User::whereIn('phone_number', $this->phoneCandidates($phoneNumber))->first();
     }
 
     public function showVerifyPhone(): Response
@@ -169,7 +268,7 @@ class AuthController extends Controller
         ]);
         $request->user()->update($data);
 
-        return back()->with('success', 'Profile updated successfully.');
+        return back()->with('success', __('messages.profile_updated'));
     }
 
     public function requestPhoneOtp(Request $request): RedirectResponse
@@ -197,7 +296,7 @@ class AuthController extends Controller
             return back()->withErrors(['phone_number' => 'Phone verification is not configured yet. Please contact support.']);
         }
 
-        return back()->with('success', 'Verification code sent. Enter the code from your SMS or verification provider.')->with('otp_challenge_id', $challenge->id);
+        return back()->with('success', __('messages.phone_code_sent'))->with('otp_challenge_id', $challenge->id);
     }
 
     public function verifyPhoneOtp(Request $request): RedirectResponse
@@ -212,7 +311,7 @@ class AuthController extends Controller
             $request->user()->update(['phone_number' => $challenge->phone_number, 'phone_verified' => true]);
         });
 
-        return back()->with('success', 'Phone number verified. You can now complete your profile.');
+        return back()->with('success', __('messages.phone_verified_success'));
     }
 
     public function completeProfile(Request $request): RedirectResponse
@@ -221,6 +320,6 @@ class AuthController extends Controller
         abort_unless($request->user()->phone_verified, 422, 'Verify your phone number first.');
         $request->user()->update([...$data, 'profile_completed_at' => now()]);
 
-        return redirect()->intended('/dashboard')->with('success', 'Profile completed successfully.');
+        return redirect()->intended('/dashboard')->with('success', __('messages.profile_completed'));
     }
 }

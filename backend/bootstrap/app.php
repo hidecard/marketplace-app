@@ -25,6 +25,7 @@ $app = Application::configure(basePath: dirname(__DIR__))
     )
     ->withMiddleware(function (Middleware $middleware): void {
         $middleware->web(append: [SetLocale::class, HandleInertiaRequests::class]);
+        $middleware->api(append: [SetLocale::class]);
         $middleware->alias([
             'role' => EnsureRole::class,
             'active.user' => EnsureActiveUser::class,

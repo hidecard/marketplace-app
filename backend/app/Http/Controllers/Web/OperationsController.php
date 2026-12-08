@@ -15,6 +15,7 @@ use App\Models\User;
 use App\Models\VerificationRequest;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Inertia\Inertia;
@@ -99,7 +100,7 @@ class OperationsController extends Controller
         $props['cards'] = [['label' => 'Users', 'value' => User::count()], ['label' => 'Shops', 'value' => Shop::count()], ['label' => 'Products', 'value' => Product::count()], ['label' => 'Pending verifications', 'value' => VerificationRequest::where('status', 'pending')->count()]];
 
         if ($screen === 'users') {
-            $props['rows'] = User::query()->latest()->limit(100)->get(['id', 'name', 'email', 'phone_number', 'role', 'status', 'created_at'])->map(fn ($item) => ['id' => $item->id, 'title' => $item->name, 'meta' => $item->email.' · '.$item->role.' · '.$item->status, 'status' => $item->status, 'actions' => [['label' => 'Activate', 'href' => '/admin/users/'.$item->id.'/status/active'], ['label' => 'Suspend', 'href' => '/admin/users/'.$item->id.'/status/suspended'], ['label' => 'Ban', 'href' => '/admin/users/'.$item->id.'/status/banned']]])->all();
+            $props['rows'] = User::query()->latest()->limit(100)->get(['id', 'name', 'email', 'phone_number', 'role', 'status', 'created_at'])->map(fn ($item) => ['id' => $item->id, 'title' => $item->name, 'meta' => $item->email.' · '.$item->role.' · '.$item->status, 'href' => '/admin/users/'.$item->id, 'status' => $item->status, 'actions' => [['label' => 'Activate', 'href' => '/admin/users/'.$item->id.'/status/active', 'method' => 'post'], ['label' => 'Suspend', 'href' => '/admin/users/'.$item->id.'/status/suspended', 'method' => 'post'], ['label' => 'Ban', 'href' => '/admin/users/'.$item->id.'/status/banned', 'method' => 'post']]])->all();
         } elseif ($screen === 'shops') {
             $props['rows'] = Shop::query()->with('owner:id,name')->latest()->limit(100)->get(['id', 'name', 'owner_id', 'verification_status', 'verified', 'status'])->map(function ($item) {
                 $displayStatus = $item->status === 'suspended' ? 'suspended' : ($item->verified ? 'verified' : $item->verification_status);
@@ -107,7 +108,7 @@ class OperationsController extends Controller
                     ? [['label' => 'Approve', 'href' => '/admin/shops/'.$item->id.'/status/approved'], ['label' => 'Reject', 'href' => '/admin/shops/'.$item->id.'/status/rejected']]
                     : [['label' => $item->status === 'suspended' ? 'Unsuspend' : 'Suspend', 'href' => '/admin/shops/'.$item->id.'/status/'.($item->status === 'suspended' ? 'active' : 'suspended')]];
 
-                return ['id' => $item->id, 'title' => $item->name, 'meta' => ($item->owner?->name ?: 'Owner').' · '.($item->verified ? 'Verified' : ucfirst($item->verification_status)).($item->status === 'suspended' ? ' · Suspended' : ''), 'href' => '/shops/'.$item->id, 'status' => $displayStatus, 'actions' => $actions];
+                return ['id' => $item->id, 'title' => $item->name, 'meta' => ($item->owner?->name ?: 'Owner').' · '.($item->verified ? 'Verified' : ucfirst($item->verification_status)).($item->status === 'suspended' ? ' · Suspended' : ''), 'href' => '/admin/shops/'.$item->id, 'status' => $displayStatus, 'actions' => array_map(fn ($action) => [...$action, 'method' => 'post'], $actions)];
             })->all();
         } elseif ($screen === 'products') {
             $props['rows'] = Product::query()->with('seller:id,name')->latest()->limit(100)->get(['id', 'title', 'seller_id', 'price', 'stock', 'status'])->map(fn ($item) => ['id' => $item->id, 'title' => $item->title, 'meta' => ($item->seller?->name ?: 'Seller').' · '.number_format((float) $item->price).' MMK · '.$item->stock.' stock', 'href' => '/admin/products/'.$item->id.'/edit', 'status' => $item->status, 'actions' => [['label' => $item->status === 'hidden' ? 'Show' : 'Hide', 'href' => '/admin/products/'.$item->id.'/status/'.($item->status === 'hidden' ? 'active' : 'hidden'), 'method' => 'post'], ['label' => 'Delete', 'href' => '/admin/products/'.$item->id, 'method' => 'delete']]])->all();
@@ -136,34 +137,93 @@ class OperationsController extends Controller
         abort(404, 'Unknown screen.');
     }
 
+    public function adminUserDetail(User $user): Response
+    {
+        $user->loadCount(['orders', 'favorites']);
+        $shop = Shop::query()->where('owner_id', $user->id)->first(['id', 'name']);
+
+        return Inertia::render('Admin/UserDetail', [
+            'user' => [
+                'id' => $user->id, 'name' => $user->name, 'email' => $user->email,
+                'phone_number' => $user->phone_number, 'role' => $user->role, 'status' => $user->status,
+                'phone_verified' => (bool) $user->phone_verified, 'created_at' => $user->created_at,
+                'shop' => $shop ? ['id' => $shop->id, 'name' => $shop->name] : null,
+                'orders_count' => $user->orders_count, 'favorites_count' => $user->favorites_count,
+            ],
+            'flash' => session('success'),
+        ]);
+    }
+
+    public function adminShopDetail(Shop $shop): Response
+    {
+        $shop->load(['owner:id,name,email', 'verificationRequests:id,shop_id,status,note,created_at']);
+        $shop->loadCount(['products', 'followers']);
+        $ordersCount = Order::query()->where('shop_id', $shop->id)->count();
+
+        return Inertia::render('Admin/ShopDetail', [
+            'shop' => [
+                'id' => $shop->id, 'name' => $shop->name, 'slug' => $shop->slug,
+                'description' => $shop->description, 'address' => $shop->address, 'phone' => $shop->phone,
+                'verification_status' => $shop->verification_status, 'verified' => (bool) $shop->verified,
+                'status' => $shop->status, 'created_at' => $shop->created_at,
+                'owner' => $shop->owner ? ['name' => $shop->owner->name, 'email' => $shop->owner->email] : null,
+                'products_count' => $shop->products_count, 'orders_count' => $ordersCount,
+                'followers_count' => $shop->followers_count,
+                'verifications' => $shop->verificationRequests->map(fn ($item) => ['id' => $item->id, 'status' => $item->status, 'created_at' => $item->created_at, 'note' => $item->note])->all(),
+            ],
+            'flash' => session('success'),
+        ]);
+    }
+
     public function updateUserStatus(Request $request, User $user, string $status): RedirectResponse
     {
         abort_unless(in_array($status, ['active', 'suspended', 'banned'], true), 422);
         abort_if($user->is($request->user()), 422, 'You cannot change your own account status.');
         $user->update(['status' => $status]);
 
-        return back()->with('success', "User status changed to {$status}.");
+        return back()->with('success', __('messages.user_status_changed', ['status' => $status]));
     }
 
     public function toggleFavorite(Request $request, Product $product): RedirectResponse
     {
+        $key = $request->string('idempotency_key')->toString();
+        if ($key !== '' && Cache::has($this->idempotencyCacheKey($request->user()->id, 'favorite-'.$key))) {
+            return back();
+        }
         $favorite = Favorite::query()->where('user_id', $request->user()->id)->where('product_id', $product->id)->first();
         $favorite ? $favorite->delete() : Favorite::create(['user_id' => $request->user()->id, 'product_id' => $product->id]);
+        if ($key !== '') {
+            Cache::put($this->idempotencyCacheKey($request->user()->id, 'favorite-'.$key), $product->id, now()->addDay());
+        }
 
         return back();
     }
 
+    private function idempotencyCacheKey(int $userId, string $key): string
+    {
+        return 'web-idempotency:'.$userId.':'.hash('sha256', $key);
+    }
+
     public function storeAddress(Request $request): RedirectResponse
     {
-        $data = $request->validate(['label' => ['required', 'string', 'max:80'], 'recipient_name' => ['required', 'string', 'max:120'], 'phone' => ['required', 'string', 'max:30'], 'address' => ['required', 'string', 'max:1000'], 'city' => ['nullable', 'string', 'max:120'], 'region' => ['nullable', 'string', 'max:120']]);
-        DB::transaction(function () use ($request, $data): void {
+        $data = $request->validate(['label' => ['required', 'string', 'max:80'], 'recipient_name' => ['required', 'string', 'max:120'], 'phone' => ['required', 'string', 'max:30'], 'address' => ['required', 'string', 'max:1000'], 'city' => ['nullable', 'string', 'max:120'], 'region' => ['nullable', 'string', 'max:120'], 'idempotency_key' => ['nullable', 'string', 'max:100', 'regex:/^[A-Za-z0-9._:-]+$/']]);
+        $key = $data['idempotency_key'] ?? null;
+        unset($data['idempotency_key']);
+        if ($key && Cache::has($this->idempotencyCacheKey($request->user()->id, 'address-'.$key))) {
+            return back()->with('success', __('messages.address_saved'));
+        }
+        $address = null;
+        DB::transaction(function () use ($request, $data, &$address): void {
             if ($request->user()->addresses()->count() === 0) {
                 $data['is_default'] = true;
             }
-            Address::create([...$data, 'user_id' => $request->user()->id]);
+            $address = Address::create([...$data, 'user_id' => $request->user()->id]);
         });
+        if ($key && $address) {
+            Cache::put($this->idempotencyCacheKey($request->user()->id, 'address-'.$key), $address->id, now()->addDay());
+        }
 
-        return back()->with('success', 'Address saved.');
+        return back()->with('success', __('messages.address_saved'));
     }
 
     public function deleteAddress(Request $request, Address $address): RedirectResponse
@@ -171,7 +231,7 @@ class OperationsController extends Controller
         abort_unless((int) $address->user_id === (int) $request->user()->id, 403);
         $address->delete();
 
-        return back()->with('success', 'Address removed.');
+        return back()->with('success', __('messages.address_removed'));
     }
 
     public function markNotificationsRead(Request $request): RedirectResponse
@@ -187,7 +247,7 @@ class OperationsController extends Controller
         $data['slug'] = $data['slug'] ?: str($data['name'])->slug()->toString();
         Category::create(['name' => $data['name'], 'slug' => $data['slug'], 'icon_url' => $data['icon_url'] ?? null, 'sort_order' => $data['sort_order'] ?? 0, 'is_active' => $data['is_active'] ?? true]);
 
-        return back()->with('success', 'Category created.');
+        return back()->with('success', __('messages.category_created'));
     }
 
     public function editCategory(Request $request, Category $category): Response
@@ -200,7 +260,7 @@ class OperationsController extends Controller
         $data = $request->validate(['name' => ['required', 'string', 'max:120'], 'slug' => ['required', 'string', 'max:140', 'alpha_dash', 'unique:categories,slug,'.$category->id], 'icon_url' => ['nullable', 'url', 'max:2000'], 'sort_order' => ['required', 'integer', 'min:0'], 'is_active' => ['sometimes', 'boolean']]);
         $category->update([...$data, 'is_active' => $data['is_active'] ?? false]);
 
-        return redirect('/admin/categories')->with('success', 'Category updated.');
+        return redirect('/admin/categories')->with('success', __('messages.category_updated'));
     }
 
     public function deleteCategory(Category $category): RedirectResponse
@@ -209,14 +269,14 @@ class OperationsController extends Controller
         DB::table('products')->where('category_id', (string) $category->id)->update(['category_id' => null]);
         $category->delete();
 
-        return back()->with('success', 'Category deleted.');
+        return back()->with('success', __('messages.category_deleted'));
     }
 
     public function toggleCategory(Category $category): RedirectResponse
     {
         $category->update(['is_active' => ! $category->is_active]);
 
-        return back()->with('success', 'Category visibility updated.');
+        return back()->with('success', __('messages.category_visibility_updated'));
     }
 
     public function updateProductStatus(Request $request, Product $product, string $status): RedirectResponse
@@ -224,7 +284,7 @@ class OperationsController extends Controller
         abort_unless(in_array($status, ['active', 'hidden'], true), 422);
         $product->update(['status' => $status]);
 
-        return back()->with('success', "Product {$status}.");
+        return back()->with('success', __('messages.product_status_changed', ['status' => $status]));
     }
 
     /**
@@ -261,12 +321,12 @@ class OperationsController extends Controller
             // seller operations behind the verified-seller gates.
             $shop->update(['status' => 'suspended', 'verified' => false]);
 
-            return back()->with('success', 'Shop suspended.');
+            return back()->with('success', __('messages.shop_suspended'));
         }
 
         $shop->update(['status' => 'active', 'verified' => $shop->verification_status === 'approved']);
 
-        return back()->with('success', 'Shop reactivated.');
+        return back()->with('success', __('messages.shop_reactivated'));
     }
 
     public function updateOrderStatus(Request $request, Order $order, string $status): RedirectResponse
@@ -286,7 +346,7 @@ class OperationsController extends Controller
         }
         $order->update($updates);
 
-        return back()->with('success', "Order status changed to {$status}.");
+        return back()->with('success', __('messages.order_status_changed', ['status' => $status]));
     }
 
     private function maskEmail(?string $email): string
@@ -319,6 +379,6 @@ class OperationsController extends Controller
             'pending' => ['confirmed', 'cancelled'], 'confirmed' => ['preparing', 'cancelled'], 'preparing' => ['shipped', 'cancelled'], 'shipped' => ['delivered'], 'delivered' => ['completed'], default => [],
         };
 
-        return array_map(fn ($value) => ['label' => ucfirst($value), 'href' => ($admin ? '/admin/orders/' : '/seller/orders/').$id.'/status/'.$value], $next);
+        return array_map(fn ($value) => ['label' => ucfirst($value), 'href' => ($admin ? '/admin/orders/' : '/seller/orders/').$id.'/status/'.$value, 'method' => 'post'], $next);
     }
 }
