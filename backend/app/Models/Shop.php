@@ -12,7 +12,7 @@ class Shop extends Model
         'owner_id', 'name', 'slug', 'description', 'logo_url', 'cover_url',
         'phone', 'address', 'latitude', 'longitude', 'opening_hours',
         'facebook_url', 'instagram_url', 'tiktok_url', 'website_url',
-        'verification_status', 'verified', 'rejection_note',
+        'verification_status', 'verified', 'status', 'rejection_note',
         'business_license_url', 'nrc_front_url', 'nrc_back_url', 'selfie_url',
         'cod_enabled',
     ];

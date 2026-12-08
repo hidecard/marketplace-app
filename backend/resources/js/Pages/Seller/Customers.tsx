@@ -1,4 +1,4 @@
-import { Link, usePage } from '@inertiajs/react';
+import { usePage } from '@inertiajs/react';
 import { useMemo, useState } from 'react';
 import { Search, Users } from 'lucide-react';
 import AppLayout from '../../Layouts/AppLayout';
@@ -38,7 +38,7 @@ export default function Customers() {
                 <h2 className="font-bold text-gray-900">{t(locale, 'customers')}</h2>
                 <p className="text-xs text-gray-500">{filtered.length} {filtered.length === 1 ? t(locale, 'recordAvailable') : t(locale, 'recordsAvailable')}</p>
             </div>
-            {filtered.length === 0 ? <div className="p-14 text-center"><Users className="mx-auto text-gray-300" size={42} /><p className="mt-4 font-bold text-gray-900">{query ? t(locale, 'noMatchingRecords') : t(locale, 'nothingHere')}</p><p className="mt-1 text-sm text-gray-500">{t(locale, 'newActivityHint')}</p></div> : <div className="divide-y divide-gray-100">{filtered.map((row) => <div key={String(row.id)} className="flex items-center gap-3 px-5 py-4 hover:bg-gray-50"><span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-primary-50 text-primary-700"><Users size={19} /></span><Link href={row.href || '#'} className="min-w-0 flex-1"><span className="block truncate font-bold text-gray-900">{row.title}</span><span className="mt-1 block truncate text-sm text-gray-500">{row.meta}</span></Link></div>)}</div>}
+            {filtered.length === 0 ? <div className="p-8 text-center sm:p-14"><Users className="mx-auto text-gray-300" size={42} /><p className="mt-4 font-bold text-gray-900">{query ? t(locale, 'noMatchingRecords') : t(locale, 'nothingHere')}</p><p className="mt-1 text-sm text-gray-500">{t(locale, 'newActivityHint')}</p></div> : <div className="divide-y divide-gray-100">{filtered.map((row) => <div key={String(row.id)} className="flex items-center gap-3 px-5 py-4 hover:bg-gray-50"><span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-primary-50 text-primary-700"><Users size={19} /></span><div className="min-w-0 flex-1"><span className="block truncate font-bold text-gray-900">{row.title}</span><span className="mt-1 block truncate text-sm text-gray-500">{row.meta}</span></div></div>)}</div>}
         </div>
     </section></AppLayout>;
 }

@@ -72,6 +72,11 @@ class VerificationController extends Controller
         return response()->json(['verification' => $verification], 201);
     }
 
+    public function show(VerificationRequest $verification): JsonResponse
+    {
+        return response()->json(['verification' => $verification->load(['shop:id,name,owner_id,verification_status', 'submitter:id,name,email'])]);
+    }
+
     public function index(Request $request): JsonResponse
     {
         $query = VerificationRequest::with(['shop:id,name,owner_id,verification_status', 'submitter:id,name,email'])->latest();

@@ -3,7 +3,7 @@ import type { ComponentType, PropsWithChildren } from 'react';
 import { useMemo, useState } from 'react';
 import {
     ArrowRightLeft, BarChart3, Bell, Boxes, FileText, FolderTree, Globe, HelpCircle, Home, Heart,
-    Menu, MessageCircle, Package, Receipt, Search, Settings, ShieldCheck, ShoppingBag, ShoppingCart,
+    LayoutDashboard, Menu, MessageCircle, Package, Receipt, Search, Settings, ShieldCheck, ShoppingBag, ShoppingCart,
     Store, Star, User, Users, X, DollarSign,
 } from 'lucide-react';
 import type { SharedProps } from '../types';
@@ -12,16 +12,16 @@ import { t, useLocale, type I18nKey } from '../lib/i18n';
 type NavItem = readonly [string, I18nKey, ComponentType<{ size?: number }>];
 
 const marketplaceItems: readonly NavItem[] = [
-    ['/', 'home', Home], ['/categories', 'categories', FolderTree], ['/shops', 'shops', Store],
+    ['/', 'home', Home], ['/dashboard', 'dashboard', LayoutDashboard], ['/categories', 'categories', FolderTree], ['/shops', 'shops', Store],
     ['/products', 'search', Search], ['/sell', 'sellItem', Store], ['/offers', 'offers', FileText],
     ['/favorites', 'favorites', Heart], ['/orders', 'myOrders', ShoppingBag], ['/reviews', 'reviews', Star], ['/chats', 'messages', MessageCircle],
     ['/help', 'help', HelpCircle], ['/profile', 'profile', User],
 ];
 
 const businessItems: readonly NavItem[] = [
-    ['/seller', 'dashboard', Store], ['/seller/pos', 'pos', DollarSign], ['/seller/products', 'products', Package], ['/seller/categories', 'categories', FolderTree],
-    ['/seller/inventory', 'inventory', Boxes], ['/seller/orders', 'customerOrders', ShoppingBag], ['/seller/expenses', 'expenses', Receipt],
-    ['/seller/customers', 'customers', Users], ['/seller/analytics', 'analytics', BarChart3], ['/seller/reports', 'reportsAndPL', FileText],
+    ['/seller', 'dashboard', Store], ['/seller/pos', 'pos', DollarSign], ['/seller/products', 'products', Package],
+    ['/seller/inventory', 'inventory', Boxes], ['/seller/inventory/movements', 'inventoryMovements', ArrowRightLeft], ['/seller/orders', 'customerOrders', ShoppingBag], ['/seller/expenses', 'expenses', Receipt],
+    ['/seller/customers', 'customers', Users], ['/seller/analytics', 'analytics', BarChart3], ['/seller/reports', 'reportsAndPL', FileText], ['/seller/offers', 'offers', FileText],
     ['/seller/verification', 'verification', ShieldCheck], ['/seller/settings', 'settings', Settings],
 ];
 
@@ -66,12 +66,29 @@ export default function AppLayout({ children }: PropsWithChildren) {
         <div className="flex min-h-screen min-w-0 flex-col lg:ml-72">
             <header className="sticky top-0 z-30 border-b border-gray-200 bg-white/95 backdrop-blur">
                 <div className="flex h-14 items-center justify-between gap-3 px-3 sm:px-6">
-                    <div className="flex min-w-0 items-center gap-2"><button onClick={() => setSidebarOpen(true)} className="-ml-1 rounded-lg p-2 hover:bg-gray-100 lg:hidden" aria-label={t(language, 'openNavigation')}><Menu size={22} /></button><h1 className="truncate text-base font-semibold text-gray-900 sm:text-lg">{isBusiness ? t(language, 'businessMode') : (path === '/' ? title : t(language, 'marketplace'))}</h1></div>
-                    <div className="flex shrink-0 items-center gap-0.5 sm:gap-2"><Link href="/products" className="rounded-full p-2 hover:bg-gray-100" aria-label={t(language, 'search')}><Search size={20} /></Link><Link href="/notifications" className="relative rounded-full p-2 hover:bg-gray-100" aria-label={t(language, 'notifications')}><Bell size={20} />{unread_notifications > 0 && <span className="absolute right-1 top-1 h-2 w-2 rounded-full bg-red-500" />}</Link><Link href="/cart" className="relative rounded-full p-2 hover:bg-gray-100" aria-label={`${t(language, 'cart')}${cart_count ? ` (${cart_count})` : ''}`}><ShoppingCart size={20} />{cart_count > 0 && <span className="absolute -right-0.5 -top-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-primary-600 px-1 text-[10px] font-bold text-white">{cart_count > 99 ? '99+' : cart_count}</span>}</Link>{user ? <Link href="/profile" className="hidden max-w-40 truncate rounded-full bg-primary-600 px-3 py-1.5 text-sm font-semibold text-white hover:bg-primary-700 sm:block">{user.name}</Link> : <Link href="/login" className="rounded-full bg-primary-600 px-3 py-1.5 text-sm font-semibold text-white hover:bg-primary-700">{t(language, 'signIn')}</Link>}</div>
+                    <div className="flex min-w-0 items-center gap-2"><button onClick={() => setSidebarOpen(true)} className="-ml-1 flex min-h-11 min-w-11 items-center justify-center rounded-lg p-2.5 hover:bg-gray-100 lg:hidden" aria-label={t(language, 'openNavigation')}><Menu size={22} /></button><h1 className="truncate text-base font-semibold text-gray-900 sm:text-lg">{isBusiness ? t(language, 'businessMode') : (path === '/' ? title : t(language, 'marketplace'))}</h1></div>
+                    <div className="flex shrink-0 items-center gap-0.5 sm:gap-2"><Link href="/products" className="flex min-h-11 min-w-11 items-center justify-center rounded-full p-2.5 hover:bg-gray-100" aria-label={t(language, 'search')}><Search size={20} /></Link><Link href="/notifications" className="relative flex min-h-11 min-w-11 items-center justify-center rounded-full p-2.5 hover:bg-gray-100" aria-label={t(language, 'notifications')}><Bell size={20} />{unread_notifications > 0 && <span className="absolute right-1 top-1 h-2 w-2 rounded-full bg-red-500" />}</Link><Link href="/cart" className="relative flex min-h-11 min-w-11 items-center justify-center rounded-full p-2.5 hover:bg-gray-100" aria-label={`${t(language, 'cart')}${cart_count ? ` (${cart_count})` : ''}`}><ShoppingCart size={20} />{cart_count > 0 && <span className="absolute -right-0.5 -top-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-primary-600 px-1 text-[10px] font-bold text-white">{cart_count > 99 ? '99+' : cart_count}</span>}</Link>{user ? <Link href="/profile" className="hidden max-w-40 truncate rounded-full bg-primary-600 px-3 py-1.5 text-sm font-semibold text-white hover:bg-primary-700 sm:block">{user.name}</Link> : <Link href="/login" className="rounded-full bg-primary-600 px-3 py-1.5 text-sm font-semibold text-white hover:bg-primary-700">{t(language, 'signIn')}</Link>}</div>
                 </div>
             </header>
-            <main className={`min-w-0 flex-1 ${isBusiness ? 'pb-6' : 'pb-mobile-nav lg:pb-6'}`}>{children}</main>
+            <main className="min-w-0 flex-1 pb-mobile-nav lg:pb-6">{children}</main>
+            <footer className="border-t border-gray-200 bg-white px-4 py-8 pb-mobile-nav sm:px-6 lg:pb-8">
+                <div className="mx-auto flex max-w-7xl flex-col gap-6 sm:flex-row sm:items-start sm:justify-between">
+                    <div>
+                        <Link href="/" className="flex items-center gap-2"><span className="flex h-9 w-9 items-center justify-center rounded-lg bg-primary-600 text-white"><Store size={20} /></span><strong className="text-lg text-gray-900">Easy Zay Mm</strong></Link>
+                        <p className="mt-3 max-w-xs text-sm text-gray-500">{t(language, 'marketplace')}</p>
+                    </div>
+                    <nav className="flex flex-wrap gap-x-6 gap-y-3 text-sm font-medium text-gray-600" aria-label={t(language, 'marketplace')}>
+                        <Link href="/" className="hover:text-primary-600">{t(language, 'home')}</Link>
+                        <Link href="/categories" className="hover:text-primary-600">{t(language, 'categories')}</Link>
+                        <Link href="/shops" className="hover:text-primary-600">{t(language, 'shops')}</Link>
+                        <Link href="/products" className="hover:text-primary-600">{t(language, 'search')}</Link>
+                        <Link href="/sell" className="hover:text-primary-600">{t(language, 'sellItem')}</Link>
+                        <Link href="/help" className="hover:text-primary-600">{t(language, 'help')}</Link>
+                    </nav>
+                </div>
+                <p className="mx-auto mt-6 max-w-7xl border-t border-gray-100 pt-4 text-xs text-gray-400">© {new Date().getFullYear()} Easy Zay Mm · {t(language, 'allRightsReserved')}</p>
+            </footer>
         </div>
-        {!isBusiness && <nav className="fixed bottom-0 left-0 right-0 z-40 border-t border-gray-200 bg-white/95 shadow-[0_-2px_10px_rgba(0,0,0,0.05)] backdrop-blur lg:hidden safe-area-bottom"><div className="mx-auto flex h-16 max-w-lg items-center justify-around">{mobileItems.map(([href, label, Icon]) => <Link key={href} href={href} className={`relative flex h-full min-w-0 flex-1 flex-col items-center justify-center ${active(href) ? 'text-primary-600' : 'text-gray-400'}`}><Icon size={21} />{href === '/cart' && cart_count > 0 && <span className="absolute left-1/2 top-2 ml-2 flex h-3.5 min-w-3.5 items-center justify-center rounded-full bg-primary-600 px-0.5 text-[9px] font-bold text-white">{cart_count > 9 ? '9+' : cart_count}</span>}{href === '/chats' && unread_notifications > 0 && <span className="absolute left-1/2 top-2 ml-2 h-2 w-2 rounded-full bg-red-500" />}<span className="mt-1 truncate px-1 text-[11px]">{t(language, label)}</span></Link>)}</div></nav>}
+        <nav className="fixed bottom-0 left-0 right-0 z-40 border-t border-gray-200 bg-white/95 shadow-[0_-2px_10px_rgba(0,0,0,0.05)] backdrop-blur lg:hidden safe-area-bottom"><div className="mx-auto flex h-16 max-w-lg items-center justify-around">{mobileItems.map(([href, label, Icon]) => <Link key={href} href={href} className={`relative flex h-full min-w-0 flex-1 flex-col items-center justify-center ${active(href) ? 'text-primary-600' : 'text-gray-400'}`}><Icon size={21} />{href === '/cart' && cart_count > 0 && <span className="absolute left-1/2 top-2 ml-2 flex h-3.5 min-w-3.5 items-center justify-center rounded-full bg-primary-600 px-0.5 text-[9px] font-bold text-white">{cart_count > 9 ? '9+' : cart_count}</span>}{href === '/chats' && unread_notifications > 0 && <span className="absolute left-1/2 top-2 ml-2 h-2 w-2 rounded-full bg-red-500" />}<span className="mt-1 truncate px-1 text-[11px]">{t(language, label)}</span></Link>)}</div></nav>
     </div>;
 }

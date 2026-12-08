@@ -12,7 +12,7 @@
     <meta property="og:type" content="website">
     <meta property="og:url" content="{{ url('/') }}">
     <meta name="twitter:card" content="summary_large_image">
-    <title inertia>{{ config('app.name', 'Marketplace') }}</title>
+    <title inertia>{{ config('app.name', 'Easy Zay Mm') }}</title>
     @if (file_exists(public_path('build/manifest.json')) || file_exists(public_path('hot')))
         @viteReactRefresh
         @vite(['resources/css/app.css', 'resources/js/app.tsx'])

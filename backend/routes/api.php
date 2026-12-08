@@ -4,6 +4,7 @@ use App\Http\Controllers\Api\AddressController;
 use App\Http\Controllers\Api\AnalyticsController;
 use App\Http\Controllers\Api\AuthController;
 use App\Http\Controllers\Api\BusinessController;
+use App\Http\Controllers\Api\CategoryController;
 use App\Http\Controllers\Api\ChatController;
 use App\Http\Controllers\Api\CouponController;
 use App\Http\Controllers\Api\DeliveryFeeController;
@@ -26,9 +27,13 @@ Route::get('/health', fn () => response()->json([
 
 Route::get('/products', [ProductController::class, 'index']);
 Route::get('/products/{product}', [ProductController::class, 'show']);
+Route::get('/search', [ProductController::class, 'index']);
+Route::get('/categories', [CategoryController::class, 'index']);
+Route::get('/shops', [ShopController::class, 'index']);
+Route::get('/shops/{shop}', [ShopController::class, 'show'])->whereNumber('shop');
 
 Route::prefix('auth')->group(function (): void {
-    Route::post('/register', [AuthController::class, 'register']);
+    Route::post('/register', [AuthController::class, 'register'])->middleware('throttle:5,1');
     Route::post('/login', [AuthController::class, 'login'])->middleware('throttle:6,1');
     Route::post('/forgot-password', [AuthController::class, 'forgotPassword'])->middleware('throttle:3,1');
     Route::post('/reset-password', [AuthController::class, 'resetPassword'])->middleware('throttle:3,1');
@@ -83,14 +88,20 @@ Route::middleware(['auth:sanctum', 'active.user'])->group(function (): void {
 
 Route::middleware(['auth:sanctum', 'active.user'])->prefix('shop')->group(function (): void {
     Route::get('/me', [ShopController::class, 'showMine']);
-    Route::post('/', [ShopController::class, 'store']);
+    Route::post('/', [ShopController::class, 'store'])->middleware('role:user,admin');
     Route::patch('/me', [ShopController::class, 'updateMine']);
 });
 
+// Verification submission must stay open to sellers whose shop is not yet
+// verified; only product management requires a verified shop.
 Route::middleware(['auth:sanctum', 'seller.or.admin'])->prefix('seller')->group(function (): void {
     Route::get('/me', fn (Request $request) => response()->json(['user' => $request->user(), 'shop' => $request->user()->shop]));
     Route::get('/verification', [VerificationController::class, 'mine']);
     Route::post('/verification', [VerificationController::class, 'submit'])->middleware('throttle:5,1');
+});
+
+Route::middleware(['auth:sanctum', 'verified.seller.or.admin'])->prefix('seller')->group(function (): void {
+    Route::get('/products', [ProductController::class, 'sellerIndex']);
     Route::post('/products', [ProductController::class, 'store'])->middleware('throttle:20,1');
     Route::patch('/products/{product}', [ProductController::class, 'update'])->middleware('throttle:30,1');
     Route::delete('/products/{product}', [ProductController::class, 'destroy'])->middleware('throttle:10,1');
@@ -120,6 +131,7 @@ Route::middleware(['auth:sanctum', 'role:seller,admin'])->group(function (): voi
 Route::middleware(['auth:sanctum', 'admin'])->prefix('admin')->group(function (): void {
     Route::get('/me', fn (Request $request) => response()->json(['user' => $request->user()]));
     Route::get('/verifications', [VerificationController::class, 'index']);
+    Route::get('/verifications/{verification}', [VerificationController::class, 'show']);
     Route::post('/verifications/{verification}/review', [VerificationController::class, 'review'])->middleware('throttle:30,1');
     Route::get('/reports/summary', [ReportController::class, 'summary']);
     Route::apiResource('/delivery-fees', DeliveryFeeController::class)->only(['index', 'store', 'update', 'destroy']);

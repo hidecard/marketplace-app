@@ -10,6 +10,7 @@ use App\Models\InventoryMovement;
 use App\Models\Order;
 use App\Models\PosSale;
 use App\Models\Product;
+use App\Models\Shop;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -41,34 +42,48 @@ class BusinessController extends Controller
 
     public function inventory(Request $request): Response
     {
-        return Inertia::render('Seller/Inventory', ['products' => $request->user()->shop->products()->latest()->paginate(50)]);
+        $shop = $this->scopedShop($request);
+        $products = $shop
+            ? $shop->products()->latest()->paginate(50)
+            : Product::query()->latest()->paginate(50);
+
+        return Inertia::render('Seller/Inventory', ['products' => $products]);
     }
 
     public function inventoryMovements(Request $request): Response
     {
-        $shop = $request->user()->shop;
+        $shop = $this->scopedShop($request);
+        $type = $request->string('type')->toString();
+        $type = in_array($type, ApiBusinessController::MOVEMENT_TYPES, true) ? $type : null;
         $movements = InventoryMovement::query()
-            ->where('shop_id', $shop->id)
+            ->when($shop, fn ($query) => $query->where('shop_id', $shop->id))
+            ->when($type, fn ($query) => $query->where('type', $type))
             ->with(['product:id,title', 'actor:id,name'])
             ->latest()
-            ->paginate(min($request->integer('per_page', 30), 100));
+            ->paginate(min($request->integer('per_page', 30), 100))
+            ->withQueryString();
 
-        return Inertia::render('Seller/InventoryMovements', ['movements' => $movements]);
+        return Inertia::render('Seller/InventoryMovements', ['movements' => $movements, 'typeFilter' => $type]);
     }
 
     public function pos(Request $request): Response
     {
-        $shop = $request->user()->shop;
+        $shop = $this->scopedShop($request);
         $lastSale = null;
         if ($request->filled('sale_id')) {
-            $sale = PosSale::query()->where('shop_id', $shop->id)->find($request->integer('sale_id'));
+            $saleQuery = PosSale::query();
+            if ($shop) {
+                $saleQuery->where('shop_id', $shop->id);
+            }
+            $sale = $saleQuery->find($request->integer('sale_id'));
             if ($sale) {
-                $lastSale = $sale->only(['id', 'subtotal', 'discount', 'tax', 'total', 'payment_method', 'items', 'created_at']) + ['shop_name' => $shop->name];
+                $lastSale = $sale->only(['id', 'subtotal', 'discount', 'tax', 'total', 'payment_method', 'items', 'created_at']) + ['shop_name' => $shop?->name ?? $sale->shop?->name ?? ''];
             }
         }
+        $productsQuery = $shop ? $shop->products() : Product::query();
 
         return Inertia::render('Seller/POS', [
-            'products' => $shop->products()->where('status', 'active')->where('stock', '>', 0)->orderBy('title')->get(['id', 'title', 'price', 'stock']),
+            'products' => $productsQuery->where('status', 'active')->where('stock', '>', 0)->orderBy('title')->get(['id', 'title', 'price', 'stock']),
             'lastSale' => $lastSale,
         ]);
     }
@@ -86,14 +101,19 @@ class BusinessController extends Controller
             'tax' => ['sometimes', 'numeric', 'min:0'],
             'payment_method' => ['required', 'in:cash,kbzpay,wavepay,bank_transfer'],
             'idempotency_key' => ['sometimes', 'string', 'max:100', 'regex:/^[A-Za-z0-9._:-]+$/'],
+            'shop_id' => ['sometimes', 'integer', 'exists:shops,id'],
         ]);
         $items = $data['items'] ?? [['product_id' => $data['product_id'], 'quantity' => $data['quantity']]];
-        $request->merge([
+        $merge = [
             'items' => $items,
             'discount' => $data['discount'] ?? 0,
             'tax' => $data['tax'] ?? 0,
             'idempotency_key' => $data['idempotency_key'] ?? 'web-pos-'.now()->format('YmdHis').'-'.bin2hex(random_bytes(4)),
-        ]);
+        ];
+        if (isset($data['shop_id'])) {
+            $merge['shop_id'] = $data['shop_id'];
+        }
+        $request->merge($merge);
 
         /** @var JsonResponse $response */
         $response = app(ApiBusinessController::class)->posSale($request);
@@ -108,14 +128,28 @@ class BusinessController extends Controller
 
     public function expenses(Request $request): Response
     {
-        return Inertia::render('Seller/Expenses', ['expenses' => app(Expense::class)->where('shop_id', $request->user()->shop->id)->latest('expense_date')->paginate(30)]);
+        $shop = $this->scopedShop($request);
+        $query = Expense::query();
+        if ($shop) {
+            $query->where('shop_id', $shop->id);
+        }
+
+        return Inertia::render('Seller/Expenses', ['expenses' => $query->latest('expense_date')->paginate(30)]);
     }
 
     public function expense(Request $request): RedirectResponse
     {
-        $data = $request->validate(['amount' => ['required', 'numeric', 'gt:0'], 'category' => ['required', 'string', 'max:100'], 'description' => ['nullable', 'string', 'max:5000'], 'expense_date' => ['required', 'date']]);
-        $request->merge([...$data, 'idempotency_key' => 'web-expense-'.now()->format('YmdHis').'-'.bin2hex(random_bytes(4))]);
-        app(ApiBusinessController::class)->createExpense($request);
+        $data = $request->validate(['amount' => ['required', 'numeric', 'gt:0'], 'category' => ['required', 'string', 'max:100'], 'description' => ['nullable', 'string', 'max:5000'], 'expense_date' => ['required', 'date'], 'idempotency_key' => ['sometimes', 'string', 'max:100', 'regex:/^[A-Za-z0-9._:-]+$/'], 'shop_id' => ['sometimes', 'integer', 'exists:shops,id']]);
+        $merge = [...$data, 'idempotency_key' => $data['idempotency_key'] ?? 'web-expense-'.now()->format('YmdHis').'-'.bin2hex(random_bytes(4))];
+        if (isset($data['shop_id'])) {
+            $merge['shop_id'] = $data['shop_id'];
+        }
+        $request->merge($merge);
+        /** @var JsonResponse $response */
+        $response = app(ApiBusinessController::class)->createExpense($request);
+        if ($response->getStatusCode() >= 400) {
+            return back()->with('error', $response->getData(true)['message'] ?? 'Expense failed.');
+        }
 
         return back()->with('success', 'Expense recorded.');
     }
@@ -129,11 +163,33 @@ class BusinessController extends Controller
 
     public function adjust(Request $request, Product $product): RedirectResponse
     {
-        abort_unless((int) $product->seller_id === (int) $request->user()->id, 403);
-        $data = $request->validate(['quantity_delta' => ['required', 'integer', 'between:-1000000,1000000', 'not_in:0'], 'reason' => ['required', 'string', 'max:80']]);
-        $request->merge([...$data, 'product_id' => $product->id, 'idempotency_key' => 'web-stock-'.now()->format('YmdHis').'-'.bin2hex(random_bytes(4))]);
-        app(ApiBusinessController::class)->adjustInventory($request);
+        abort_unless($request->user()->isAdmin() || (int) $product->seller_id === (int) $request->user()->id, 403);
+        $data = $request->validate(['quantity_delta' => ['required', 'integer', 'between:-1000000,1000000', 'not_in:0'], 'reason' => ['required', 'string', 'max:80'], 'idempotency_key' => ['sometimes', 'string', 'max:100', 'regex:/^[A-Za-z0-9._:-]+$/'], 'shop_id' => ['sometimes', 'integer', 'exists:shops,id']]);
+        $merge = [...$data, 'product_id' => $product->id, 'idempotency_key' => $data['idempotency_key'] ?? 'web-stock-'.now()->format('YmdHis').'-'.bin2hex(random_bytes(4))];
+        if (isset($data['shop_id'])) {
+            $merge['shop_id'] = $data['shop_id'];
+        }
+        $request->merge($merge);
+        /** @var JsonResponse $response */
+        $response = app(ApiBusinessController::class)->adjustInventory($request);
+        if ($response->getStatusCode() >= 400) {
+            return back()->with('error', $response->getData(true)['message'] ?? 'Stock update failed.');
+        }
 
         return back()->with('success', 'Stock updated.');
+    }
+
+    /**
+     * The shop the current user manages. Admins bypass seller scoping and
+     * see every shop unless they filter to one with ?shop_id=.
+     */
+    private function scopedShop(Request $request): ?Shop
+    {
+        $user = $request->user();
+        if ($user->isAdmin()) {
+            return $request->filled('shop_id') ? Shop::find($request->integer('shop_id')) : null;
+        }
+
+        return $user->shop;
     }
 }

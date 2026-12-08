@@ -7,12 +7,11 @@ use App\Models\Category;
 use App\Models\Product;
 use App\Models\Shop;
 use App\Models\User;
+use App\Support\ProductImages;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
-use App\Support\ProductImages;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -33,6 +32,9 @@ class ProductController extends Controller
 
     public function store(Request $request): RedirectResponse
     {
+        if (! $request->user()->isAdmin() && ! $request->user()->phone_verified) {
+            return redirect()->route('verify.phone')->with('error', 'Verify your phone number before listing an item.');
+        }
         $data = $this->validated($request);
         $data['seller_id'] = $request->user()->id;
         $data['shop_id'] = $request->user()->shop?->id;

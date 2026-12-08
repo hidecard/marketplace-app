@@ -72,6 +72,31 @@ class AuthController extends Controller
         return redirect($user->isSeller() ? '/seller/verification' : '/dashboard');
     }
 
+    public function showResetPassword(Request $request, string $token): Response
+    {
+        return Inertia::render('Auth/ResetPassword', ['token' => $token, 'email' => $request->query('email', '')]);
+    }
+
+    public function resetPassword(Request $request): RedirectResponse
+    {
+        $data = $request->validate([
+            'token' => ['required', 'string'],
+            'email' => ['required', 'email'],
+            'password' => ['required', 'confirmed', Password::defaults()],
+        ]);
+        $status = PasswordBroker::reset($data, function (User $user, string $password): void {
+            $user->forceFill(['password' => Hash::make($password), 'remember_token' => Str::random(60)])->save();
+        });
+        if ($status !== PasswordBroker::PASSWORD_RESET) {
+            return back()->withErrors(['email' => __($status)]);
+        }
+        $user = User::where('email', $data['email'])->firstOrFail();
+        Auth::login($user);
+        $request->session()->regenerate();
+
+        return redirect('/dashboard')->with('success', 'Password reset successfully.');
+    }
+
     public function sendPasswordReset(Request $request): RedirectResponse
     {
         $data = $request->validate(['email' => ['required', 'email']]);

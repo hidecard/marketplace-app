@@ -8,6 +8,7 @@ use App\Models\Product;
 use App\Models\Review;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Inertia\Inertia;
@@ -42,7 +43,11 @@ class ReviewController extends Controller
             'product_id' => ['required', 'integer', 'exists:products,id'],
             'rating' => ['required', 'integer', 'min:1', 'max:5'],
             'body' => ['nullable', 'string', 'max:2000'],
+            'idempotency_key' => ['nullable', 'string', 'max:100', 'regex:/^[A-Za-z0-9._:-]+$/'],
         ]);
+        if (($data['idempotency_key'] ?? null) && Cache::has($this->idempotencyCacheKey($request->user()->id, $data['idempotency_key']))) {
+            return back()->with('success', 'Review submitted.');
+        }
         $product = Product::findOrFail($data['product_id']);
         abort_unless($order->items()->where('product_id', $product->id)->exists(), 403);
         abort_if(Review::where('user_id', $request->user()->id)->where('product_id', $product->id)->exists(), 422, 'You already reviewed this product.');
@@ -50,14 +55,20 @@ class ReviewController extends Controller
         if (Schema::hasColumn('reviews', 'buyer_id')) {
             $review['buyer_id'] = $request->user()->id;
         }
-        Review::create($review);
+        $created = Review::create($review);
+        if ($data['idempotency_key'] ?? null) {
+            Cache::put($this->idempotencyCacheKey($request->user()->id, $data['idempotency_key']), $created->id, now()->addDay());
+        }
 
         return back()->with('success', 'Review submitted.');
     }
 
     public function store(Request $request, Product $product): RedirectResponse
     {
-        $data = $request->validate(['rating' => ['required', 'integer', 'min:1', 'max:5'], 'body' => ['nullable', 'string', 'max:2000']]);
+        $data = $request->validate(['rating' => ['required', 'integer', 'min:1', 'max:5'], 'body' => ['nullable', 'string', 'max:2000'], 'idempotency_key' => ['nullable', 'string', 'max:100', 'regex:/^[A-Za-z0-9._:-]+$/']]);
+        if (($data['idempotency_key'] ?? null) && Cache::has($this->idempotencyCacheKey($request->user()->id, $data['idempotency_key']))) {
+            return back()->with('success', 'Review submitted.');
+        }
         $orderId = DB::table('order_items')->join('orders', 'orders.id', '=', 'order_items.order_id')->where('orders.buyer_id', $request->user()->id)->where('order_items.product_id', $product->id)->whereIn('orders.status', ['delivered', 'completed'])->value('orders.id');
         abort_unless($orderId, 403);
         abort_if(Review::where('user_id', $request->user()->id)->where('product_id', $product->id)->exists(), 422, 'You already reviewed this product.');
@@ -68,8 +79,16 @@ class ReviewController extends Controller
         if (Schema::hasColumn('reviews', 'buyer_id')) {
             $review['buyer_id'] = $request->user()->id;
         }
-        Review::create($review);
+        $created = Review::create($review);
+        if ($data['idempotency_key'] ?? null) {
+            Cache::put($this->idempotencyCacheKey($request->user()->id, $data['idempotency_key']), $created->id, now()->addDay());
+        }
 
         return back()->with('success', 'Review submitted.');
+    }
+
+    private function idempotencyCacheKey(int $userId, string $key): string
+    {
+        return 'web-review:'.$userId.':'.hash('sha256', $key);
     }
 }

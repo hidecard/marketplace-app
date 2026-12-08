@@ -9,14 +9,10 @@ use Illuminate\Http\Request;
 
 class CouponController extends Controller
 {
-    public function index(): JsonResponse
+    /** Validation rules shared with the admin web UI (Web\AdminCouponController). */
+    public static function storeRules(): array
     {
-        return response()->json(['coupons' => Coupon::orderBy('id')->get()]);
-    }
-
-    public function store(Request $request): JsonResponse
-    {
-        $data = $request->validate([
+        return [
             'code' => ['required', 'string', 'max:50', 'unique:coupons,code'],
             'name' => ['required', 'string', 'max:120'],
             'description' => ['nullable', 'string'],
@@ -29,16 +25,13 @@ class CouponController extends Controller
             'starts_at' => ['nullable', 'date'],
             'expires_at' => ['nullable', 'date', 'after_or_equal:starts_at'],
             'is_active' => ['boolean'],
-        ]);
-
-        $coupon = Coupon::create($data);
-
-        return response()->json(['coupon' => $coupon], 201);
+        ];
     }
 
-    public function update(Request $request, Coupon $coupon): JsonResponse
+    /** Validation rules shared with the admin web UI (Web\AdminCouponController). */
+    public static function updateRules(): array
     {
-        $data = $request->validate([
+        return [
             'name' => ['sometimes', 'required', 'string', 'max:120'],
             'description' => ['nullable', 'string'],
             'type' => ['sometimes', 'required', 'in:percentage,fixed'],
@@ -50,7 +43,26 @@ class CouponController extends Controller
             'starts_at' => ['nullable', 'date'],
             'expires_at' => ['nullable', 'date', 'after_or_equal:starts_at'],
             'is_active' => ['sometimes', 'boolean'],
-        ]);
+        ];
+    }
+
+    public function index(): JsonResponse
+    {
+        return response()->json(['coupons' => Coupon::orderBy('id')->get()]);
+    }
+
+    public function store(Request $request): JsonResponse
+    {
+        $data = $request->validate(self::storeRules());
+
+        $coupon = Coupon::create($data);
+
+        return response()->json(['coupon' => $coupon], 201);
+    }
+
+    public function update(Request $request, Coupon $coupon): JsonResponse
+    {
+        $data = $request->validate(self::updateRules());
 
         $coupon->update($data);
 

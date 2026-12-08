@@ -41,18 +41,22 @@ class OperationsPagesTest extends TestCase
         $this->assertDatabaseHas('orders', ['id' => $order->id, 'status' => 'confirmed']);
     }
 
-    public function test_verified_seller_categories_page_renders_dedicated_component_and_toggle(): void
+    public function test_seller_category_routes_are_gone_categories_are_admin_only(): void
     {
         [$seller] = $this->sellerShopProduct();
         $category = Category::create(['name' => 'Seller Ops', 'slug' => 'seller-ops', 'sort_order' => 1, 'is_active' => true]);
+        $admin = User::factory()->create(['role' => User::ROLE_ADMIN]);
 
-        $this->inertiaGet($seller, '/seller/categories')
-            ->assertOk()
-            ->assertJsonPath('component', 'Seller/Categories')
-            ->assertJsonPath('props.rows.0.title', 'Seller Ops')
-            ->assertJsonPath('props.rows.0.status', 'active');
+        // No seller category route remains: list, create, edit, toggle, delete.
+        $this->actingAs($seller)->get('/seller/categories')->assertNotFound();
+        $this->actingAs($seller)->post('/seller/categories', ['name' => 'Nope', 'slug' => 'nope'])->assertNotFound();
+        $this->actingAs($seller)->post("/seller/categories/{$category->id}/toggle")->assertNotFound();
+        $this->actingAs($seller)->delete("/seller/categories/{$category->id}")->assertNotFound();
+        $this->assertDatabaseHas('categories', ['id' => $category->id, 'is_active' => 1]);
 
-        $this->actingAs($seller)->post("/seller/categories/{$category->id}/toggle")->assertRedirect();
+        // Admin keeps full category management.
+        $this->inertiaGet($admin, '/admin/categories')->assertOk()->assertJsonPath('component', 'Admin/Categories');
+        $this->actingAs($admin)->post("/admin/categories/{$category->id}/toggle")->assertRedirect();
         $this->assertDatabaseHas('categories', ['id' => $category->id, 'is_active' => 0]);
     }
 
@@ -87,9 +91,10 @@ class OperationsPagesTest extends TestCase
         $admin = User::factory()->create(['role' => User::ROLE_ADMIN]);
 
         $this->actingAs($user)->get('/seller/orders')->assertRedirect('/dashboard');
-        $this->actingAs($user)->get('/seller/categories')->assertRedirect('/dashboard');
-        $this->actingAs($admin)->get('/seller/orders')->assertRedirect('/dashboard');
-        $this->actingAs($admin)->get('/seller/categories')->assertRedirect('/dashboard');
+        $this->actingAs($user)->get('/seller/categories')->assertNotFound();
+        // Admins bypass the verified-seller gate on web seller pages.
+        $this->actingAs($admin)->get('/seller/orders')->assertOk();
+        $this->actingAs($admin)->get('/seller/categories')->assertNotFound();
 
         $this->actingAs($seller)->get('/admin/shops')->assertRedirect('/dashboard');
         $this->actingAs($seller)->get('/admin/products')->assertRedirect('/dashboard');

@@ -70,11 +70,11 @@ export default function Index() {
                             <p className="mt-1 text-base font-bold text-primary-600">{formatNumber(item.product.price)} Ks</p>
                             <div className="mt-3 flex items-center justify-between gap-2">
                                 <div className="flex items-center gap-1 rounded-xl bg-gray-100 p-1">
-                                    <button type="button" className="rounded-lg p-1.5 hover:bg-white" onClick={() => router.put('/cart', { items: { [item.product.id]: Math.max(1, item.quantity - 1) } })} aria-label={t(locale, 'decreaseQuantity')}><Minus size={15} /></button>
+                                    <button type="button" className="flex min-h-11 min-w-11 items-center justify-center rounded-lg p-1.5 hover:bg-white" onClick={() => router.put('/cart', { items: { [item.product.id]: Math.max(1, item.quantity - 1) } })} aria-label={t(locale, 'decreaseQuantity')}><Minus size={15} /></button>
                                     <span className="w-7 text-center text-sm font-semibold">{item.quantity}</span>
-                                    <button type="button" className="rounded-lg p-1.5 hover:bg-white" onClick={() => router.put('/cart', { items: { [item.product.id]: Math.min(item.product.stock, item.quantity + 1) } })} aria-label={t(locale, 'increaseQuantity')}><Plus size={15} /></button>
+                                    <button type="button" className="flex min-h-11 min-w-11 items-center justify-center rounded-lg p-1.5 hover:bg-white" onClick={() => router.put('/cart', { items: { [item.product.id]: Math.min(item.product.stock, item.quantity + 1) } })} aria-label={t(locale, 'increaseQuantity')}><Plus size={15} /></button>
                                 </div>
-                                <button type="button" onClick={() => router.delete(`/cart/${item.product.id}`)} className="rounded-lg p-2 text-red-500 hover:bg-red-50" aria-label={`${t(locale, 'remove')} ${item.product.title}`}><Trash2 size={17} /></button>
+                                <button type="button" onClick={() => router.delete(`/cart/${item.product.id}`)} className="flex min-h-11 min-w-11 items-center justify-center rounded-lg p-2 text-red-500 hover:bg-red-50" aria-label={`${t(locale, 'remove')} ${item.product.title}`}><Trash2 size={17} /></button>
                             </div>
                         </div>
                     </div>)}
@@ -89,6 +89,6 @@ export default function Index() {
                 </aside>
             </form>}
         </section>
-        {items.length > 0 && <div className="fixed bottom-16 left-0 right-0 z-30 border-t border-gray-200 bg-white/95 p-3 shadow-[0_-2px_10px_rgba(0,0,0,0.05)] backdrop-blur lg:bottom-0"><div className="mx-auto flex max-w-5xl items-center justify-between gap-3"><div><p className="text-xs text-gray-500">{t(locale, 'total')}</p><p className="font-bold text-primary-600">{formatNumber(total)} Ks</p></div><Link href="/checkout" className="rounded-xl bg-primary-600 px-6 py-3 text-sm font-semibold text-white hover:bg-primary-700">{t(locale, 'checkout')}</Link></div></div>}
+        {items.length > 0 && <div className="bottom-nav-offset fixed left-0 right-0 z-30 border-t border-gray-200 bg-white/95 p-3 shadow-[0_-2px_10px_rgba(0,0,0,0.05)] backdrop-blur"><div className="mx-auto flex max-w-5xl items-center justify-between gap-3"><div><p className="text-xs text-gray-500">{t(locale, 'total')}</p><p className="font-bold text-primary-600">{formatNumber(total)} Ks</p></div><Link href="/checkout" className="rounded-xl bg-primary-600 px-6 py-3 text-sm font-semibold text-white hover:bg-primary-700">{t(locale, 'checkout')}</Link></div></div>}
     </AppLayout>;
 }

@@ -13,7 +13,7 @@ class ProductOrderTest extends TestCase
 {
     use RefreshDatabase;
 
-    public function test_only_a_seller_can_create_a_product(): void
+    public function test_only_a_verified_seller_can_create_a_product(): void
     {
         $user = User::factory()->create(['role' => User::ROLE_USER]);
         Sanctum::actingAs($user);
@@ -21,8 +21,20 @@ class ProductOrderTest extends TestCase
             'name' => 'Blocked Product', 'price' => 100, 'stock' => 1, 'condition' => 'new',
         ])->assertForbidden();
 
-        $seller = User::factory()->create(['role' => User::ROLE_SELLER]);
+        // Unverified seller (no verified shop) is blocked with or without shop_id.
+        $seller = User::factory()->create(['role' => User::ROLE_SELLER, 'phone_verified' => true]);
+        $pendingShop = Shop::create(['owner_id' => $seller->id, 'name' => 'Pending', 'slug' => 'pending-shop-m5', 'verified' => false, 'verification_status' => 'pending']);
         Sanctum::actingAs($seller);
+        $this->postJson('/api/seller/products', [
+            'name' => 'Unverified Product', 'price' => 100, 'stock' => 3, 'condition' => 'new',
+        ])->assertForbidden();
+        $this->postJson('/api/seller/products', [
+            'name' => 'Unverified Shop Product', 'price' => 100, 'stock' => 3, 'condition' => 'new', 'shop_id' => $pendingShop->id,
+        ])->assertForbidden();
+
+        // Verified seller with a verified phone can create products.
+        $pendingShop->update(['verified' => true, 'verification_status' => 'approved']);
+        Sanctum::actingAs($seller->fresh());
         $this->postJson('/api/seller/products', [
             'name' => 'Seller Product', 'price' => 100, 'stock' => 3, 'condition' => 'new',
         ])->assertCreated()->assertJsonPath('product.seller_id', $seller->id);

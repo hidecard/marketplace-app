@@ -2,6 +2,8 @@
 
 use App\Http\Controllers\Web\AbuseReportController;
 use App\Http\Controllers\Web\AdminController;
+use App\Http\Controllers\Web\AdminCouponController;
+use App\Http\Controllers\Web\AdminDeliveryFeeController;
 use App\Http\Controllers\Web\AuthController;
 use App\Http\Controllers\Web\BusinessController;
 use App\Http\Controllers\Web\CartController;
@@ -53,8 +55,10 @@ Route::middleware('guest')->group(function (): void {
     Route::get('/login', [AuthController::class, 'showLogin'])->name('login');
     Route::post('/login', [AuthController::class, 'login'])->middleware('throttle:6,1');
     Route::post('/forgot-password', [AuthController::class, 'sendPasswordReset'])->middleware('throttle:5,1')->name('password.email');
+    Route::get('/reset-password/{token}', [AuthController::class, 'showResetPassword'])->name('password.reset');
+    Route::post('/reset-password', [AuthController::class, 'resetPassword'])->middleware('throttle:5,1')->name('password.update');
     Route::get('/register', [AuthController::class, 'showRegister'])->name('register');
-    Route::post('/register', [AuthController::class, 'register']);
+    Route::post('/register', [AuthController::class, 'register'])->middleware('throttle:5,1');
 });
 Route::middleware(['auth', 'active.user'])->group(function (): void {
     Route::get('/dashboard', [MarketplaceController::class, 'dashboard'])->name('dashboard');
@@ -77,10 +81,10 @@ Route::middleware(['auth', 'active.user'])->group(function (): void {
     Route::get('/chats/{conversation}', [ChatController::class, 'show'])->name('chats.show');
     Route::post('/chats/{conversation}/messages', [ChatController::class, 'store'])->name('chats.messages.store')->middleware('throttle:30,1');
     Route::get('/offers', [OfferController::class, 'index'])->name('offers.index');
-    Route::post('/offers', [OfferController::class, 'store'])->name('offers.store');
+    Route::post('/offers', [OfferController::class, 'store'])->name('offers.store')->middleware('throttle:10,1');
     Route::get('/reviews', [ReviewController::class, 'index'])->name('reviews.index');
-    Route::post('/products/{product}/reviews', [ReviewController::class, 'store'])->name('reviews.store');
-    Route::post('/orders/{order}/reviews', [ReviewController::class, 'storeForOrder'])->name('orders.reviews.store');
+    Route::post('/products/{product}/reviews', [ReviewController::class, 'store'])->name('reviews.store')->middleware('throttle:10,1');
+    Route::post('/orders/{order}/reviews', [ReviewController::class, 'storeForOrder'])->name('orders.reviews.store')->middleware('throttle:10,1');
     Route::get('/sell', [SellController::class, 'create'])->name('sell.create');
     Route::post('/sell', [SellController::class, 'store'])->name('sell.store')->middleware('throttle:10,1');
     Route::get('/sell/{product}/edit', [SellController::class, 'edit'])->name('sell.edit');
@@ -106,9 +110,9 @@ Route::middleware(['auth', 'active.user'])->group(function (): void {
     });
     Route::middleware('seller')->group(function (): void {
         Route::get('/seller/verification', [RoleController::class, 'verification'])->name('seller.verification');
-        Route::post('/seller/verification', [RoleController::class, 'submitVerification'])->name('seller.verification.submit');
+        Route::post('/seller/verification', [RoleController::class, 'submitVerification'])->name('seller.verification.submit')->middleware('throttle:5,1');
     });
-    Route::middleware('verified.seller')->prefix('seller/products')->group(function (): void {
+    Route::middleware('verified.seller.or.admin')->prefix('seller/products')->group(function (): void {
         Route::get('/', [ProductController::class, 'index'])->name('seller.products.index');
         Route::get('/create', [ProductController::class, 'create'])->name('seller.products.create');
         Route::post('/', [ProductController::class, 'store'])->name('seller.products.store');
@@ -116,7 +120,7 @@ Route::middleware(['auth', 'active.user'])->group(function (): void {
         Route::put('/{product}', [ProductController::class, 'update'])->name('seller.products.update');
         Route::delete('/{product}', [ProductController::class, 'destroy'])->name('seller.products.destroy');
     });
-    Route::middleware('verified.seller')->prefix('seller')->group(function (): void {
+    Route::middleware('verified.seller.or.admin')->prefix('seller')->group(function (): void {
         Route::get('/inventory', [BusinessController::class, 'inventory'])->name('seller.inventory');
         Route::get('/inventory/movements', [BusinessController::class, 'inventoryMovements'])->name('seller.inventory.movements');
         Route::post('/inventory/{product}/adjust', [BusinessController::class, 'adjust'])->name('seller.inventory.adjust');
@@ -135,12 +139,6 @@ Route::middleware(['auth', 'active.user'])->group(function (): void {
         // Multipart forms (especially logo/cover uploads) arrive as POST on PHP.
         // Keep PUT compatibility while accepting the browser's actual request.
         Route::match(['post', 'put'], '/settings', [ContentController::class, 'updateSellerSettings'])->name('seller.settings.update');
-        Route::get('/categories', [OperationsController::class, 'seller'])->defaults('screen', 'categories')->name('seller.categories');
-        Route::post('/categories', [OperationsController::class, 'storeCategory'])->name('seller.categories.store');
-        Route::get('/categories/{category}/edit', [OperationsController::class, 'editCategory'])->name('seller.categories.edit');
-        Route::put('/categories/{category}', [OperationsController::class, 'updateCategory'])->name('seller.categories.update');
-        Route::delete('/categories/{category}', [OperationsController::class, 'deleteCategory'])->name('seller.categories.destroy');
-        Route::post('/categories/{category}/toggle', [OperationsController::class, 'toggleCategory'])->name('seller.categories.toggle');
     });
     Route::middleware('seller')->prefix('seller')->group(function (): void {
         Route::get('/', [BusinessController::class, 'dashboard'])->name('seller.dashboard');
@@ -161,7 +159,6 @@ Route::middleware(['auth', 'active.user'])->group(function (): void {
         Route::put('/products/{product}', [ProductController::class, 'adminUpdate'])->name('admin.products.update');
         Route::delete('/products/{product}', [ProductController::class, 'adminDestroy'])->name('admin.products.destroy');
         Route::post('/products/{product}/status/{status}', [OperationsController::class, 'updateProductStatus'])->name('admin.products.status');
-        Route::post('/products/{product}/delete', [OperationsController::class, 'deleteProduct'])->name('admin.products.delete');
         Route::get('/orders', [OperationsController::class, 'admin'])->defaults('screen', 'orders')->name('admin.orders');
         Route::post('/orders/{order}/status/{status}', [OperationsController::class, 'updateOrderStatus'])->name('admin.orders.status');
         Route::get('/reports', [AbuseReportController::class, 'index'])->name('admin.reports');
@@ -175,6 +172,14 @@ Route::middleware(['auth', 'active.user'])->group(function (): void {
         Route::get('/banners', [ContentController::class, 'banners'])->name('admin.banners');
         Route::post('/banners', [ContentController::class, 'storeBanner'])->name('admin.banners.store');
         Route::post('/banners/{banner}/toggle', [ContentController::class, 'toggleBanner'])->name('admin.banners.toggle');
+        Route::get('/coupons', [AdminCouponController::class, 'index'])->name('admin.coupons');
+        Route::post('/coupons', [AdminCouponController::class, 'store'])->name('admin.coupons.store');
+        Route::put('/coupons/{coupon}', [AdminCouponController::class, 'update'])->name('admin.coupons.update');
+        Route::delete('/coupons/{coupon}', [AdminCouponController::class, 'destroy'])->name('admin.coupons.destroy');
+        Route::get('/delivery-fees', [AdminDeliveryFeeController::class, 'index'])->name('admin.delivery-fees');
+        Route::post('/delivery-fees', [AdminDeliveryFeeController::class, 'store'])->name('admin.delivery-fees.store');
+        Route::put('/delivery-fees/{deliveryFee}', [AdminDeliveryFeeController::class, 'update'])->name('admin.delivery-fees.update');
+        Route::delete('/delivery-fees/{deliveryFee}', [AdminDeliveryFeeController::class, 'destroy'])->name('admin.delivery-fees.destroy');
         Route::get('/settings', [ContentController::class, 'settings'])->name('admin.settings');
         Route::put('/settings/{setting}', [ContentController::class, 'updateSetting'])->name('admin.settings.update');
     });

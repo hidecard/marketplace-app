@@ -10,6 +10,7 @@ use App\Models\Shop;
 use App\Models\User;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -39,11 +40,16 @@ class AbuseReportController extends Controller
             'reportable_id' => ['required', 'integer', 'min:1'],
             'reason' => ['required', 'string', 'in:'.implode(',', self::REASONS)],
             'details' => ['nullable', 'string', 'max:5000'],
+            'idempotency_key' => ['nullable', 'string', 'max:100', 'regex:/^[A-Za-z0-9._:-]+$/'],
         ]);
+
+        if (($data['idempotency_key'] ?? null) && Cache::has($this->idempotencyCacheKey($request->user()->id, $data['idempotency_key']))) {
+            return back()->with('success', 'Thank you. Your report has been submitted for review.');
+        }
 
         $target = $this->resolveTarget($data['reportable_type'], $data['reportable_id'], $request->user());
 
-        Report::create([
+        $report = Report::create([
             'reporter_id' => $request->user()->id,
             'product_id' => $target['columns']['product_id'] ?? null,
             'shop_id' => $target['columns']['shop_id'] ?? null,
@@ -53,8 +59,16 @@ class AbuseReportController extends Controller
             'description' => $data['details'] ?? null,
             'status' => 'pending',
         ]);
+        if ($data['idempotency_key'] ?? null) {
+            Cache::put($this->idempotencyCacheKey($request->user()->id, $data['idempotency_key']), $report->id, now()->addDay());
+        }
 
         return back()->with('success', 'Thank you. Your report has been submitted for review.');
+    }
+
+    private function idempotencyCacheKey(int $userId, string $key): string
+    {
+        return 'web-report:'.$userId.':'.hash('sha256', $key);
     }
 
     public function index(Request $request): Response

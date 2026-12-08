@@ -14,11 +14,49 @@ use Illuminate\Validation\ValidationException;
 
 class BusinessController extends Controller
 {
+    public const MOVEMENT_TYPES = ['sale', 'purchase', 'adjustment', 'correction', 'return'];
+
+    /**
+     * Derive a movement type server-side from the operator's reason text.
+     * The client never supplies a type: POS sales are always 'sale' and
+     * manual adjustments are classified from their reason.
+     */
+    public static function deriveAdjustmentType(string $reason): string
+    {
+        $reason = strtolower($reason);
+        if (str_contains($reason, 'return')) {
+            return 'return';
+        }
+        if (preg_match('/\b(pos|sale)\b/', $reason)) {
+            return 'sale';
+        }
+        if (str_contains($reason, 'purchase') || str_contains($reason, 'restock') || str_contains($reason, 'supplier')) {
+            return 'purchase';
+        }
+        if (str_contains($reason, 'correct') || str_contains($reason, 'damage') || str_contains($reason, 'audit') || str_contains($reason, 'write-off') || str_contains($reason, 'shrinkage')) {
+            return 'correction';
+        }
+
+        return 'adjustment';
+    }
+
     public function inventory(Request $request): JsonResponse
     {
-        $shop = $request->user()->shop;
+        $user = $request->user();
+        $isAdmin = $user->isAdmin();
+        $shop = $isAdmin ? null : $user->shop;
+        if (! $isAdmin && (! $shop || ! $shop->verified)) {
+            return response()->json(['message' => 'An active verified seller shop is required.'], 403);
+        }
 
-        return response()->json($shop->products()->with('seller:id,name')->latest()->paginate(min($request->integer('per_page', 50), 100)));
+        $query = Product::query()->with('seller:id,name')->latest();
+        if (! $isAdmin) {
+            $query->where('shop_id', $shop->id);
+        } elseif ($request->filled('shop_id')) {
+            $query->where('shop_id', $request->integer('shop_id'));
+        }
+
+        return response()->json($query->paginate(min($request->integer('per_page', 50), 100)));
     }
 
     public function inventoryMovements(Request $request): JsonResponse
@@ -38,6 +76,9 @@ class BusinessController extends Controller
         }
         if ($request->filled('product_id')) {
             $query->where('product_id', $request->integer('product_id'));
+        }
+        if ($request->filled('type') && in_array($request->string('type')->toString(), self::MOVEMENT_TYPES, true)) {
+            $query->where('type', $request->string('type')->toString());
         }
 
         return response()->json($query->paginate(min($request->integer('per_page', 50), 100)));
@@ -88,7 +129,7 @@ class BusinessController extends Controller
 
             return InventoryMovement::create([
                 'shop_id' => $product->shop_id, 'product_id' => $product->id, 'actor_id' => $request->user()->id,
-                'quantity_delta' => $data['quantity_delta'], 'reason' => $data['reason'], 'idempotency_key' => $data['idempotency_key'],
+                'quantity_delta' => $data['quantity_delta'], 'type' => self::deriveAdjustmentType($data['reason']), 'reason' => $data['reason'], 'idempotency_key' => $data['idempotency_key'],
             ]);
         });
 
@@ -156,6 +197,11 @@ class BusinessController extends Controller
                 $subtotal += $line;
                 $cogs += $cost;
                 $product->decrement('stock', $item['quantity']);
+                InventoryMovement::create([
+                    'shop_id' => $saleShopId, 'product_id' => $product->id, 'actor_id' => $request->user()->id,
+                    'quantity_delta' => -$item['quantity'], 'type' => 'sale', 'reason' => 'POS sale',
+                    'idempotency_key' => 'pos-sale-'.$data['idempotency_key'].'-'.$product->id,
+                ]);
                 $lineItems[] = ['product_id' => $product->id, 'name' => $product->title, 'quantity' => $item['quantity'], 'unit_price' => (float) $product->price, 'line_total' => $line];
             }
             $discount = min((float) ($data['discount'] ?? 0), $subtotal);

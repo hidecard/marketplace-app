@@ -7,8 +7,8 @@ use App\Models\Product;
 use App\Models\Review;
 use App\Models\Shop;
 use App\Models\User;
-use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Foundation\Http\Middleware\PreventRequestForgery;
+use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
 class WebAuthorizationTest extends TestCase
@@ -78,7 +78,7 @@ class WebAuthorizationTest extends TestCase
 
     public function test_seller_product_creation_keeps_legacy_name_column_in_sync_with_title(): void
     {
-        $seller = User::factory()->create(['role' => User::ROLE_SELLER]);
+        $seller = User::factory()->create(['role' => User::ROLE_SELLER, 'phone_verified' => true]);
         Shop::create(['owner_id' => $seller->id, 'name' => 'Catalog Shop', 'slug' => 'catalog-shop', 'verification_status' => 'approved', 'verified' => true]);
 
         $this->actingAs($seller)->post('/seller/products', [

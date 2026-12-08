@@ -46,6 +46,7 @@ class InventoryMovementsTest extends TestCase
             'actor_id' => $seller->id,
             'quantity_delta' => 5,
             'reason' => 'restock',
+            'type' => 'purchase',
         ]);
 
         $this->actingAs($seller)->get('/seller/inventory/movements')
@@ -60,8 +61,81 @@ class InventoryMovementsTest extends TestCase
             ->assertOk()
             ->assertJsonPath('data.0.quantity_delta', 5)
             ->assertJsonPath('data.0.reason', 'restock')
+            ->assertJsonPath('data.0.type', 'purchase')
             ->assertJsonPath('data.0.product.title', 'POS Product')
             ->assertJsonPath('data.0.actor.name', $seller->name);
+    }
+
+    public function test_pos_sale_and_manual_adjustment_record_distinct_server_side_types(): void
+    {
+        [$seller, $shop, $product, $second] = $this->sellerShopProducts();
+
+        // A client-supplied type is ignored: the server derives it.
+        $this->actingAs($seller)->post("/seller/inventory/{$product->id}/adjust", [
+            'quantity_delta' => 2,
+            'reason' => 'manual adjustment',
+            'type' => 'sale',
+        ])->assertRedirect();
+        $this->assertDatabaseHas('inventory_movements', [
+            'shop_id' => $shop->id,
+            'product_id' => $product->id,
+            'quantity_delta' => 2,
+            'reason' => 'manual adjustment',
+            'type' => 'adjustment',
+        ]);
+
+        $this->actingAs($seller)->post('/seller/pos', [
+            'items' => [
+                ['product_id' => $product->id, 'quantity' => 2],
+                ['product_id' => $second->id, 'quantity' => 1],
+            ],
+            'payment_method' => 'cash',
+            'idempotency_key' => 'web-pos-type-1',
+        ])->assertRedirect();
+
+        $this->assertDatabaseHas('inventory_movements', [
+            'shop_id' => $shop->id,
+            'product_id' => $product->id,
+            'quantity_delta' => -2,
+            'reason' => 'POS sale',
+            'type' => 'sale',
+        ]);
+        $this->assertDatabaseHas('inventory_movements', [
+            'shop_id' => $shop->id,
+            'product_id' => $second->id,
+            'quantity_delta' => -1,
+            'type' => 'sale',
+        ]);
+        // Replaying the sale must not record the movements twice.
+        $this->actingAs($seller)->post('/seller/pos', [
+            'items' => [['product_id' => $product->id, 'quantity' => 2]],
+            'payment_method' => 'cash',
+            'idempotency_key' => 'web-pos-type-1',
+        ])->assertRedirect();
+        $this->assertDatabaseCount('inventory_movements', 3);
+
+        Sanctum::actingAs($seller);
+        $this->getJson('/api/business/inventory/movements?type=sale')
+            ->assertOk()
+            ->assertJsonCount(2, 'data')
+            ->assertJsonPath('data.0.type', 'sale');
+        $this->getJson('/api/business/inventory/movements?type=adjustment')
+            ->assertOk()
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.type', 'adjustment');
+
+        $manifest = public_path('build/manifest.json');
+        $headers = ['X-Inertia' => 'true'];
+        if (file_exists($manifest)) {
+            $headers['X-Inertia-Version'] = hash_file('xxh128', $manifest);
+        }
+        $this->actingAs($seller)->get('/seller/inventory/movements?type=sale', $headers)
+            ->assertOk()
+            ->assertJsonPath('component', 'Seller/InventoryMovements')
+            ->assertJsonPath('props.typeFilter', 'sale')
+            ->assertJsonCount(2, 'props.movements.data')
+            ->assertJsonPath('props.movements.data.0.type', 'sale')
+            ->assertJsonPath('props.movements.data.1.type', 'sale');
     }
 
     public function test_inventory_movements_are_seller_scoped(): void

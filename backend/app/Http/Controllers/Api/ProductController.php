@@ -61,8 +61,23 @@ class ProductController extends Controller
         return response()->json(['product' => $product->load(['shop:id,name,slug,verified,address,city,region,phone,facebook_url,instagram_url,tiktok_url,website_url,opening_hours,logo_url,cover_url', 'seller:id,name'])]);
     }
 
+    public function sellerIndex(Request $request): JsonResponse
+    {
+        $user = $request->user();
+        $query = Product::query()->with('shop:id,name,slug,verified')->latest();
+        if (! $user->isAdmin()) {
+            $query->where('seller_id', $user->id);
+        }
+
+        return response()->json($query->paginate(min($request->integer('per_page', 20), 100)));
+    }
+
     public function store(Request $request): JsonResponse
     {
+        $user = $request->user();
+        if (! $user->isAdmin() && ! $user->phone_verified) {
+            return response()->json(['message' => 'Verify your phone number before listing a product.'], 403);
+        }
         $data = $this->validatedProduct($request);
         $data['seller_id'] = $request->user()->id;
         $data['slug'] = $this->uniqueSlug($data['name']);

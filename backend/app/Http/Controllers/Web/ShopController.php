@@ -16,7 +16,7 @@ class ShopController extends Controller
 {
     public function index(Request $request): Response
     {
-        $query = Shop::query()->where('verified', true)->withCount(['products as active_products_count' => fn ($builder) => $builder->where('status', 'active'), 'followers']);
+        $query = Shop::query()->where('verified', true)->where('status', 'active')->withCount(['products as active_products_count' => fn ($builder) => $builder->where('status', 'active'), 'followers']);
         if ($request->filled('q')) {
             $term = '%'.$request->string('q')->toString().'%';
             $query->where(fn ($builder) => $builder->where('name', 'like', $term)->orWhere('city', 'like', $term)->orWhere('description', 'like', $term));
@@ -45,7 +45,7 @@ class ShopController extends Controller
 
     public function show(Request $request, Shop $shop): Response
     {
-        abort_unless($shop->verified, 404);
+        abort_unless($shop->verified && $shop->status === 'active', 404);
         $shop->load(['owner:id,name,email,phone_number', 'products' => fn ($query) => $query->where('status', 'active')->latest()]);
         $userId = $request->user()?->id;
 
@@ -84,7 +84,7 @@ class ShopController extends Controller
 
     public function toggleFollow(Request $request, Shop $shop): RedirectResponse
     {
-        abort_unless($shop->verified, 404);
+        abort_unless($shop->verified && $shop->status === 'active', 404);
         $follower = ShopFollower::where('user_id', $request->user()->id)->where('shop_id', $shop->id)->first();
         $follower ? $follower->delete() : ShopFollower::create(['user_id' => $request->user()->id, 'shop_id' => $shop->id]);
         return back()->with('success', $follower ? 'Shop unfollowed.' : 'Shop followed.');
@@ -92,7 +92,7 @@ class ShopController extends Controller
 
     public function startChat(Request $request, Shop $shop): RedirectResponse
     {
-        abort_unless($shop->verified, 404);
+        abort_unless($shop->verified && $shop->status === 'active', 404);
         abort_unless((int) $shop->owner_id !== (int) $request->user()->id, 403);
         [$one, $two] = $request->user()->id < $shop->owner_id ? [$request->user()->id, $shop->owner_id] : [$shop->owner_id, $request->user()->id];
         $conversation = Conversation::firstOrCreate([

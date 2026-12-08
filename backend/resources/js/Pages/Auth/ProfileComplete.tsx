@@ -4,7 +4,7 @@ import AppLayout from '../../Layouts/AppLayout';
 import type { SharedProps } from '../../types';
 import { t, useLocale } from '../../lib/i18n';
 
-type Props = SharedProps & { user: { name: string; region?: string | null; phone_number?: string | null; phone_verified?: boolean }; flash?: SharedProps['flash'] & { otp_challenge_id?: number; otp_code?: string } };
+type Props = SharedProps & { user: { name: string; region?: string | null; phone_number?: string | null; phone_verified?: boolean }; flash?: SharedProps['flash'] & { otp_challenge_id?: number } };
 
 export default function ProfileComplete() {
     const { user, flash } = usePage<Props>().props;
@@ -14,8 +14,7 @@ export default function ProfileComplete() {
     const otpVerify = useForm({ challenge_id: '', code: '' });
     useEffect(() => {
         if (flash?.otp_challenge_id) otpVerify.setData('challenge_id', String(flash.otp_challenge_id));
-        if (flash?.otp_code) otpVerify.setData('code', flash.otp_code);
-    }, [flash?.otp_challenge_id, flash?.otp_code]);
+    }, [flash?.otp_challenge_id]);
 
     return <AppLayout><main className="mx-auto max-w-xl px-4 py-12 pb-28 sm:px-6">
         <p className="text-sm font-bold uppercase tracking-widest text-primary-700">{t(locale, 'finishOnboarding')}</p>
@@ -30,7 +29,6 @@ export default function ProfileComplete() {
                     <button disabled={otpRequest.processing} className="rounded-xl bg-primary-700 px-4 py-2 font-bold text-white">{t(locale, 'sendCode')}</button>
                 </form>
                 {flash?.otp_challenge_id && <p className="mt-2 text-xs text-slate-500">{t(locale, 'challengeAdded1')} {flash.otp_challenge_id} {t(locale, 'challengeAdded2')}</p>}
-                {flash?.otp_code && <p className="mt-3 rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm font-bold text-amber-800">{t(locale, 'yourVerificationCode')} <span className="font-black tracking-[0.25em]">{flash.otp_code}</span></p>}
                 <form onSubmit={(e) => { e.preventDefault(); otpVerify.post('/profile/phone/verify'); }} className="mt-4 grid gap-3 sm:grid-cols-[1fr_1fr_auto]">
                     <input value={otpVerify.data.challenge_id} onChange={(e) => otpVerify.setData('challenge_id', e.target.value)} placeholder={t(locale, 'challengeId')} className="rounded-xl border-slate-300" />
                     <input value={otpVerify.data.code} onChange={(e) => otpVerify.setData('code', e.target.value)} placeholder={t(locale, 'sixDigitCode')} className="rounded-xl border-slate-300" />

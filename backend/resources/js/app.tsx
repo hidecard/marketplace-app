@@ -3,7 +3,7 @@ import { createInertiaApp } from '@inertiajs/react';
 import { resolvePageComponent } from 'laravel-vite-plugin/inertia-helpers';
 import { createRoot } from 'react-dom/client';
 
-const appName = import.meta.env.VITE_APP_NAME || 'Marketplace';
+const appName = import.meta.env.VITE_APP_NAME || 'Easy Zay Mm';
 
 createInertiaApp({
     id: 'app',

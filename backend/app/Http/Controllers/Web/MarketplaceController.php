@@ -29,9 +29,9 @@ class MarketplaceController extends Controller
 
         return Inertia::render('Home', [
             'categories' => Category::where('is_active', true)->orderBy('sort_order')->orderBy('name')->limit(8)->get(['name', 'slug', 'icon_url']),
-            'featuredProducts' => $this->withImageUrls(Product::where('status', 'active')->where('is_featured', true)->with('shop:id,name,slug,verified')->latest()->limit(10)->get()),
-            'recentProducts' => $this->withImageUrls(Product::where('status', 'active')->with('shop:id,name,slug,verified')->latest()->limit(12)->get()),
-            'verifiedShops' => Shop::where('verified', true)->latest()->limit(10)->get(['id', 'name', 'slug', 'logo_url', 'address'])->map(function (Shop $shop) {
+            'featuredProducts' => $this->withImageUrls(Product::where('status', 'active')->where(fn ($q) => $q->whereDoesntHave('shop')->orWhereHas('shop', fn ($s) => $s->where('status', '!=', 'suspended')))->where('is_featured', true)->with('shop:id,name,slug,verified')->latest()->limit(10)->get()),
+            'recentProducts' => $this->withImageUrls(Product::where('status', 'active')->where(fn ($q) => $q->whereDoesntHave('shop')->orWhereHas('shop', fn ($s) => $s->where('status', '!=', 'suspended')))->with('shop:id,name,slug,verified')->latest()->limit(12)->get()),
+            'verifiedShops' => Shop::where('verified', true)->where('status', 'active')->latest()->limit(10)->get(['id', 'name', 'slug', 'logo_url', 'address'])->map(function (Shop $shop) {
                 $shop->logo_url = ProductImages::normalize($shop->logo_url)[0] ?? null;
 
                 return $shop;
@@ -43,7 +43,7 @@ class MarketplaceController extends Controller
     {
         // /search accepts `search=` as an alias for the `q=` filter used by /products.
         $request->mergeIfMissing(['q' => $request->input('search')]);
-        $query = Product::query()->where('status', 'active')->with(['shop:id,name,slug,verified,address', 'category:id,name,slug'])->latest();
+        $query = Product::query()->where('status', 'active')->where(fn ($q) => $q->whereDoesntHave('shop')->orWhereHas('shop', fn ($s) => $s->where('status', '!=', 'suspended')))->with(['shop:id,name,slug,verified,address', 'category:id,name,slug'])->latest();
         if ($request->filled('q')) {
             $query->where(fn ($q) => $q->where('title', 'like', '%'.$request->string('q').'%')->orWhere('brand', 'like', '%'.$request->string('q').'%')->orWhere('description', 'like', '%'.$request->string('q').'%'));
         }
@@ -88,6 +88,7 @@ class MarketplaceController extends Controller
     public function product(Request $request, Product $product): Response
     {
         abort_unless($product->status === 'active', 404);
+        abort_if($product->shop && $product->shop->status === 'suspended', 404);
 
         $product->load('shop:id,name,slug,verified', 'seller:id,name');
         $this->normalizeProductImages($product);

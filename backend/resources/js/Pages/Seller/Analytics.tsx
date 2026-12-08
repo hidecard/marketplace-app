@@ -1,11 +1,11 @@
-import { usePage } from '@inertiajs/react';
-import { BarChart3 } from 'lucide-react';
+import { Link, usePage } from '@inertiajs/react';
+import { ArrowRight, BarChart3 } from 'lucide-react';
 import AppLayout from '../../Layouts/AppLayout';
 import { formatDate, formatNumber } from '../../lib/format';
 import { t, useLocale, type I18nKey } from '../../lib/i18n';
 import type { SharedProps } from '../../types';
 
-type Row = { id: number | string; title: string; meta?: string };
+type Row = { id: number | string; title: string; meta?: string; href?: string };
 type Card = { label: string; value: string | number };
 
 type Props = SharedProps & Record<string, unknown> & { rows: Row[]; cards: Card[]; flash?: string };
@@ -37,7 +37,7 @@ export default function Analytics() {
                 <h2 className="font-bold text-gray-900">{t(locale, 'ordersByDay')}</h2>
                 <p className="text-xs text-gray-500">{rows.length} {rows.length === 1 ? t(locale, 'recordAvailable') : t(locale, 'recordsAvailable')}</p>
             </div>
-            {rows.length === 0 ? <div className="p-14 text-center"><BarChart3 className="mx-auto text-gray-300" size={42} /><p className="mt-4 font-bold text-gray-900">{t(locale, 'nothingHere')}</p><p className="mt-1 text-sm text-gray-500">{t(locale, 'newActivityHint')}</p></div> : <div className="divide-y divide-gray-100">{rows.map((row) => <div key={String(row.id)} className="flex items-center gap-3 px-5 py-4 hover:bg-gray-50"><span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-primary-50 text-primary-700"><BarChart3 size={19} /></span><span className="min-w-0 flex-1"><span className="block truncate font-bold text-gray-900">{formatDate(String(row.id)) || row.title}</span><span className="mt-1 block truncate text-sm text-gray-500">{row.meta}</span></span></div>)}</div>}
+            {rows.length === 0 ? <div className="p-8 text-center sm:p-14"><BarChart3 className="mx-auto text-gray-300" size={42} /><p className="mt-4 font-bold text-gray-900">{t(locale, 'nothingHere')}</p><p className="mt-1 text-sm text-gray-500">{t(locale, 'newActivityHint')}</p></div> : <div className="divide-y divide-gray-100">{rows.map((row) => <Link key={String(row.id)} href={row.href || '/seller/orders'} className="flex items-center gap-3 px-5 py-4 transition hover:bg-gray-50"><span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-primary-50 text-primary-700"><BarChart3 size={19} /></span><span className="min-w-0 flex-1"><span className="block truncate font-bold text-gray-900">{formatDate(String(row.id)) || row.title}</span><span className="mt-1 block truncate text-sm text-gray-500">{row.meta}</span></span><ArrowRight size={17} className="shrink-0 text-gray-300" /></Link>)}</div>}
         </div>
     </section></AppLayout>;
 }
