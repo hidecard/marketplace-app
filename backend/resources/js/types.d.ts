@@ -27,7 +27,8 @@ export interface SharedProps extends InertiaPageProps {
     shop?: SharedShop | null;
     cart_count?: number;
     unread_notifications?: number;
-    flash?: { success?: string; error?: string; otp_challenge_id?: number; otp_code?: string };
+    locale?: Locale;
+    flash?: { success?: string; error?: string; otp_challenge_id?: number };
     errors: Record<string, string>;
 }
 
@@ -43,7 +44,7 @@ declare module '@inertiajs/core' {
         auth?: { user: AuthUser | null };
         cart_count?: number;
         unread_notifications?: number;
-        flash?: { success?: string; error?: string; otp_challenge_id?: number; otp_code?: string };
+        flash?: { success?: string; error?: string; otp_challenge_id?: number };
         errors?: Record<string, string>;
     }
 }

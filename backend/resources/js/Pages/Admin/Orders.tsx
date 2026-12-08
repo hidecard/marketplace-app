@@ -17,10 +17,9 @@ const statusTone = (status?: string) => {
 };
 
 /**
- * Dedicated admin orders page. Previously served by the generic
- * Admin/Operations screen; the controller now renders this page with the
- * same rows (order number, buyer, seller, total, status) and the
- * server-defined next-status actions.
+ * Dedicated admin orders page, rendered with the same rows
+ * (order number, buyer, seller, total, status) and the server-defined
+ * next-status actions.
  */
 export default function AdminOrders() {
     const { rows, flash } = usePage<Props>().props;

@@ -28,7 +28,7 @@ export default function Index() {
     const clear = () => router.get('/products', {}, { preserveState: true, replace: true });
 
     return <AppLayout>
-        <SeoHead title="Browse products — Easy Zay Mm" description="Search products from verified local shops and sellers on Easy Zay Mm." canonical="https://easyzaymm.com/products" />
+        <SeoHead title={t(locale, 'seoBrowseProductsTitle')} description={t(locale, 'seoBrowseProductsDescription')} canonical="https://easyzaymm.com/products" />
         <section className="mx-auto max-w-7xl px-4 py-5 pb-28 sm:px-6 sm:py-8 lg:px-8">
             <div className="flex items-end justify-between gap-3"><div><p className="text-xs font-semibold uppercase tracking-wider text-primary-600">{t(locale, 'marketplace')}</p><h1 className="mt-1 text-2xl font-bold text-gray-900 sm:text-3xl">{t(locale, 'findSomethingUseful')}</h1><p className="mt-1 text-sm text-gray-500">{t(locale, 'discoverVerified')}</p></div><button type="button" onClick={() => setFilterOpen(!filterOpen)} className={`flex items-center gap-2 rounded-full px-3 py-2 text-sm font-semibold sm:hidden ${filterOpen ? 'bg-primary-600 text-white' : 'bg-white text-gray-700 ring-1 ring-gray-200'}`}><SlidersHorizontal size={17} /> {t(locale, 'filters')}</button></div>
             <form onSubmit={submit} className={`mt-5 rounded-2xl border border-gray-200 bg-white p-4 shadow-sm ${filterOpen ? 'block' : 'hidden sm:block'}`}>

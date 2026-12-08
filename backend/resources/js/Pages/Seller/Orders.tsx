@@ -18,10 +18,9 @@ const statusTone = (status?: string) => {
 };
 
 /**
- * Dedicated seller orders page. Previously served by the generic
- * Seller/Operations screen; the controller now renders this page with the
- * same rows (order number, total, status) and the server-defined
- * next-status actions, plus a client-side status filter.
+ * Dedicated seller orders page, rendered with the same rows
+ * (order number, total, status) and the server-defined next-status
+ * actions, plus a client-side status filter.
  */
 export default function SellerOrders() {
     const { rows, shop, flash } = usePage<Props>().props;

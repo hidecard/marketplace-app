@@ -5,8 +5,10 @@ namespace Tests\Feature;
 use App\Models\Product;
 use App\Models\Shop;
 use App\Models\User;
+use App\Models\VerificationRequest;
 use Illuminate\Foundation\Http\Middleware\PreventRequestForgery;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Testing\TestResponse;
 use Tests\TestCase;
 
 class AdminShopStatusTest extends TestCase
@@ -150,7 +152,29 @@ class AdminShopStatusTest extends TestCase
             ->assertJsonPath('props.rows.0.actions.0.href', "/admin/shops/{$shop->id}/status/active");
     }
 
-    private function inertiaGet(User $user, string $uri): \Illuminate\Testing\TestResponse
+    public function test_shop_approve_and_reject_delegate_to_the_verification_review(): void
+    {
+        [$seller, $shop] = $this->sellerShopProduct();
+        $shop->update(['verified' => false, 'verification_status' => 'pending']);
+        VerificationRequest::create(['shop_id' => $shop->id, 'submitted_by' => $seller->id, 'status' => 'pending', 'evidence' => ['https://example.com/license.jpg']]);
+        $admin = User::factory()->create(['role' => User::ROLE_ADMIN]);
+
+        $this->actingAs($admin)->post("/admin/shops/{$shop->id}/status/rejected", ['note' => 'Blurry document.'])->assertRedirect();
+        $this->assertDatabaseHas('shops', ['id' => $shop->id, 'verification_status' => 'rejected', 'verified' => 0, 'rejection_note' => 'Blurry document.']);
+        $this->assertDatabaseHas('verification_requests', ['shop_id' => $shop->id, 'status' => 'rejected']);
+    }
+
+    public function test_shop_approve_without_a_pending_request_is_rejected(): void
+    {
+        [$seller, $shop] = $this->sellerShopProduct();
+        $shop->update(['verified' => false, 'verification_status' => 'pending']);
+        $admin = User::factory()->create(['role' => User::ROLE_ADMIN]);
+
+        $this->actingAs($admin)->post("/admin/shops/{$shop->id}/status/approved")->assertStatus(422);
+        $this->assertDatabaseHas('shops', ['id' => $shop->id, 'verification_status' => 'pending']);
+    }
+
+    private function inertiaGet(User $user, string $uri): TestResponse
     {
         $manifest = public_path('build/manifest.json');
         $headers = ['X-Inertia' => 'true'];

@@ -44,6 +44,11 @@ class HandleInertiaRequests extends Middleware
             'shop' => fn () => $request->user()?->shop?->only(['id', 'name', 'slug', 'verified', 'verification_status', 'rejection_note']),
             'cart_count' => fn () => collect($request->session()->get('cart', []))->sum(),
             'unread_notifications' => fn () => $request->user() ? MarketplaceNotification::where('user_id', $request->user()->id)->whereNull('read_at')->count() : 0,
+            // Server locale, set by SetLocale from the marketplace-locale
+            // cookie (client toggle) or Accept-Language. Client strings
+            // use lib/i18n.ts; this prop lets pages confirm the server
+            // agrees, and is the hook for future __() translations.
+            'locale' => fn () => app()->getLocale(),
             'flash' => [
                 'success' => fn () => $request->session()->get('success'),
                 'error' => fn () => $request->session()->get('error'),

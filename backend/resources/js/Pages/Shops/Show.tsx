@@ -40,7 +40,7 @@ export default function Show() {
     };
 
     return <AppLayout>
-        <SeoHead title={`${shop.name} — Easy Zay Mm`} description={(shop.description || `Explore products from ${shop.name} on Easy Zay Mm.`).slice(0, 160)} canonical={`https://easyzaymm.com/shops/${shop.id}`} image={shop.cover_url || shop.logo_url} jsonLd={{ '@context': 'https://schema.org', '@type': 'LocalBusiness', name: shop.name, description: shop.description, image: [shop.logo_url, shop.cover_url].filter(Boolean), url: `https://easyzaymm.com/shops/${shop.id}`, telephone: shop.phone, email: shop.email, address: shop.address ? { '@type': 'PostalAddress', streetAddress: shop.address } : undefined }} />
+        <SeoHead title={`${shop.name} — Easy Zay Mm`} description={(shop.description || t(locale, 'seoShopDescription').replace('{name}', shop.name)).slice(0, 160)} canonical={`https://easyzaymm.com/shops/${shop.id}`} image={shop.cover_url || shop.logo_url} jsonLd={{ '@context': 'https://schema.org', '@type': 'LocalBusiness', name: shop.name, description: shop.description, image: [shop.logo_url, shop.cover_url].filter(Boolean), url: `https://easyzaymm.com/shops/${shop.id}`, telephone: shop.phone, email: shop.email, address: shop.address ? { '@type': 'PostalAddress', streetAddress: shop.address } : undefined }} />
         <section className="min-h-screen bg-gray-50 pb-28">
             <div className="relative h-40 bg-gradient-to-r from-primary-700 via-primary-600 to-primary-400 sm:h-56">
                 {shop.cover_url && <img src={shop.cover_url} alt="" className="h-full w-full object-cover" onError={(event) => { event.currentTarget.style.display = 'none'; }} />}

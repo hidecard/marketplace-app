@@ -11,7 +11,8 @@ function InventoryRow({ product }: { product: Product }) { const [locale] = useL
 type CartLine = { product_id: number; title: string; price: number; stock: number; quantity: number };
 type PosSaleItem = { product_id: number; name: string; quantity: number; unit_price: string | number; line_total: string | number };
 type LastSale = { id: number; subtotal: string | number; discount: string | number; tax: string | number; total: string | number; payment_method: string; items: PosSaleItem[]; created_at: string; shop_name?: string };
-type PrintJob = { type: 'pos_receipt'; saleId: number; shopId: number | null; payload: LastSale; reason: string; status: 'pending'; createdAt: string };
+type PrintJob = { type: 'pos_receipt'; saleId: number; shopId: number | null; payload: LastSale; reason: string; status: 'pending'; createdAt: string; serverId?: number };
+type ServerPrintJob = { id: number; pos_sale_id: number; payload: LastSale; reason?: string | null; attempts: number; created_at: string };
 const PRINT_QUEUE_KEY = 'pendingPrintJobs';
 const PRINT_QUEUE_MAX = 20;
 
@@ -47,7 +48,7 @@ function readPrintQueue(): PrintJob[] {
 
 export function POS() {
     const [locale] = useLocale();
-    const { products, flash, lastSale, shop } = usePage<{ products: Product[]; flash?: { success?: string; error?: string }; lastSale?: LastSale | null; shop?: { id: number; name: string } | null }>().props;
+    const { products, flash, lastSale, shop, pendingPrintJobs } = usePage<{ products: Product[]; flash?: { success?: string; error?: string }; lastSale?: LastSale | null; shop?: { id: number; name: string } | null; pendingPrintJobs?: ServerPrintJob[] }>().props;
     const [cart, setCart] = useState<CartLine[]>([]);
     const [selectedId, setSelectedId] = useState<number>(products[0]?.id || 0);
     const [addQuantity, setAddQuantity] = useState<number>(1);
@@ -60,7 +61,14 @@ export function POS() {
     const [printError, setPrintError] = useState<string | null>(null);
     const [queuedJobs, setQueuedJobs] = useState<PrintJob[]>([]);
 
-    useEffect(() => { setQueuedJobs(readPrintQueue()); }, []);
+    // Server-side print queue is the record; localStorage is only a
+    // fallback cache for jobs created before the server round-trip.
+    // Server jobs win when the same sale is in both queues.
+    useEffect(() => {
+        const serverJobs: PrintJob[] = (pendingPrintJobs || []).map((job) => ({ type: 'pos_receipt' as const, saleId: job.pos_sale_id, shopId: shop?.id ?? null, payload: job.payload, reason: job.reason || '', status: 'pending' as const, createdAt: job.created_at, serverId: job.id }));
+        const serverSaleIds = new Set(serverJobs.map((job) => job.saleId));
+        setQueuedJobs([...serverJobs, ...readPrintQueue().filter((job) => !serverSaleIds.has(job.saleId))]);
+    }, [pendingPrintJobs]);
 
     const subtotal = useMemo(() => cart.reduce((sum, line) => sum + line.price * line.quantity, 0), [cart]);
     const estimatedTotal = useMemo(() => Math.max(0, subtotal - discount + tax), [subtotal, discount, tax]);
@@ -108,6 +116,14 @@ export function POS() {
         } catch (err) {
             console.error('Failed to queue print job:', err);
         }
+        // Record the failed print server-side too (firstOrCreate by sale,
+        // so a repeat failure re-queues the same row, not a duplicate).
+        router.post('/seller/print-jobs', { pos_sale_id: sale.id, reason }, { preserveState: true, preserveScroll: true });
+    };
+
+    const markServerPrinted = (serverId?: number) => {
+        if (!serverId) return;
+        router.post(`/seller/print-jobs/${serverId}/printed`, {}, { preserveState: true, preserveScroll: true });
     };
 
     const tryPrint = (sale: LastSale): boolean => {
@@ -126,14 +142,22 @@ export function POS() {
     };
 
     const printSale = (sale: LastSale) => {
-        if (tryPrint(sale)) return true;
+        if (tryPrint(sale)) {
+            const job = queuedJobs.find((queued) => queued.saleId === sale.id);
+            if (job?.serverId) markServerPrinted(job.serverId);
+            return true;
+        }
         queueFailedPrint(sale, t(locale, 'posPrintFailedReason'));
         setPrintError(t(locale, 'posPrintFailed'));
         return false;
     };
 
     const retryQueuedPrints = () => {
-        const remaining = queuedJobs.filter((job) => !tryPrint(job.payload));
+        const remaining = queuedJobs.filter((job) => {
+            const printed = tryPrint(job.payload);
+            if (printed && job.serverId) markServerPrinted(job.serverId);
+            return !printed;
+        });
         const bounded = remaining.slice(-PRINT_QUEUE_MAX);
         window.localStorage.setItem(PRINT_QUEUE_KEY, JSON.stringify(bounded));
         setQueuedJobs(bounded);

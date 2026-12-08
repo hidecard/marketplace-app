@@ -76,4 +76,14 @@ class AuthenticationTest extends TestCase
         $this->postJson('/api/auth/logout-all')->assertOk();
         $this->assertDatabaseCount('personal_access_tokens', 0);
     }
+
+    public function test_send_otp_never_returns_the_code_even_in_development(): void
+    {
+        config(['app.env' => 'local', 'app.debug' => true]);
+
+        $response = $this->postJson('/api/auth/send-otp', ['phone_number' => '09123456789', 'purpose' => 'verification']);
+        $response->assertOk();
+        $this->assertArrayNotHasKey('dev_code', $response->json());
+        $this->assertArrayNotHasKey('code', $response->json());
+    }
 }

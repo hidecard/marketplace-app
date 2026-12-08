@@ -28,11 +28,10 @@ const runAction = (action: Action, locale: 'en' | 'my') => {
 };
 
 /**
- * Dedicated admin products page. Previously served by the generic
- * Admin/Operations screen; the controller now renders this page with the
- * same rows (title, seller, price, stock, status) and the existing
- * Hide/Show status and Delete actions, plus search and a link to the
- * existing Admin/Products/Form create page.
+ * Dedicated admin products page, rendered with the same rows
+ * (title, seller, price, stock, status) and the existing Hide/Show
+ * status and Delete actions, plus search and a link to the
+ * Admin/Products/Form create page.
  */
 export default function AdminProducts() {
     const { rows, flash } = usePage<Props>().props;

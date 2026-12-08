@@ -18,9 +18,8 @@ const statusTone = (status?: string) => {
 };
 
 /**
- * Dedicated admin users page. Previously served by the generic
- * Admin/Operations screen; the controller now renders this page with the
- * same rows (name, email, role, status) and Activate/Suspend/Ban actions.
+ * Dedicated admin users page, rendered with the same rows
+ * (name, email, role, status) and Activate/Suspend/Ban actions.
  */
 export default function AdminUsers() {
     const { rows, flash } = usePage<Props>().props;

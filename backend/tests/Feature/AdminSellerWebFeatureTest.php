@@ -6,8 +6,9 @@ use App\Models\Category;
 use App\Models\Product;
 use App\Models\Shop;
 use App\Models\User;
-use Illuminate\Foundation\Testing\RefreshDatabase;
+use App\Models\VerificationRequest;
 use Illuminate\Foundation\Http\Middleware\PreventRequestForgery;
+use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
 class AdminSellerWebFeatureTest extends TestCase
@@ -78,6 +79,10 @@ class AdminSellerWebFeatureTest extends TestCase
         [$seller, $shop, $product] = $this->sellerShopProduct('Pending Shop', 'pending-shop', false);
         $admin = User::factory()->create(['role' => User::ROLE_ADMIN]);
 
+        // Shop approval goes through the canonical verification review:
+        // the shops route delegates to it, so a pending request must exist
+        // and is closed by the approval.
+        VerificationRequest::create(['shop_id' => $shop->id, 'submitted_by' => $seller->id, 'status' => 'pending', 'evidence' => ['https://example.com/license.jpg']]);
         $this->actingAs($admin)->post("/admin/shops/{$shop->id}/status/approved")
             ->assertRedirect();
         $this->assertDatabaseHas('shops', [
@@ -85,6 +90,7 @@ class AdminSellerWebFeatureTest extends TestCase
             'verification_status' => 'approved',
             'verified' => 1,
         ]);
+        $this->assertDatabaseHas('verification_requests', ['shop_id' => $shop->id, 'status' => 'approved']);
 
         $this->actingAs($admin)->post("/admin/products/{$product->id}/status/hidden")
             ->assertRedirect();

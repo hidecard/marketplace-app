@@ -19,12 +19,11 @@ const statusTone = (status?: string) => {
 };
 
 /**
- * Dedicated admin shops page. Previously served by the generic
- * Admin/Operations screen; the controller now renders this page with the
- * same rows (name, owner, verification state) and the server-defined
- * Approve/Reject actions for pending shops, plus Suspend/Unsuspend actions
- * for approved shops. Suspension uses the separate `status` column and sets
- * `verified` false while suspended, preserving `verification_status`.
+ * Dedicated admin shops page, rendered with the same rows
+ * (name, owner, verification state) and the server-defined Approve/Reject
+ * actions for pending shops, plus Suspend/Unsuspend actions for approved
+ * shops. Suspension uses the separate `status` column and sets `verified`
+ * false while suspended, preserving `verification_status`.
  */
 export default function AdminShops() {
     const { rows, flash } = usePage<Props>().props;

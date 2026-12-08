@@ -227,9 +227,32 @@ class OperationsController extends Controller
         return back()->with('success', "Product {$status}.");
     }
 
+    /**
+     * Admin shop status actions.
+     *
+     * Suspension/reactivation (the separate `status` column) lives here.
+     * Approve/reject is NOT a second verification path: it delegates to
+     * the canonical RoleController::reviewVerification, which reviews the
+     * shop's pending VerificationRequest and updates the shop from it.
+     * A shop with no pending request cannot be approved/rejected this way
+     * (use the verifications queue); the old direct shop update is gone.
+     */
     public function updateShopStatus(Request $request, Shop $shop, string $status): RedirectResponse
     {
         abort_unless(in_array($status, ['approved', 'rejected', 'suspended', 'active'], true), 422);
+
+        if ($status === 'approved' || $status === 'rejected') {
+            $verification = VerificationRequest::query()
+                ->where('shop_id', $shop->id)
+                ->where('status', 'pending')
+                ->latest()
+                ->first();
+            abort_unless($verification, 422, 'This shop has no pending verification request to review.');
+
+            $request->merge(['decision' => $status, 'note' => $request->input('note')]);
+
+            return app(RoleController::class)->reviewVerification($request, $verification);
+        }
 
         if ($status === 'suspended') {
             // Suspension is a separate status: verification_status is preserved
@@ -241,15 +264,9 @@ class OperationsController extends Controller
             return back()->with('success', 'Shop suspended.');
         }
 
-        if ($status === 'active') {
-            $shop->update(['status' => 'active', 'verified' => $shop->verification_status === 'approved']);
+        $shop->update(['status' => 'active', 'verified' => $shop->verification_status === 'approved']);
 
-            return back()->with('success', 'Shop reactivated.');
-        }
-
-        $shop->update(['verification_status' => $status, 'verified' => $status === 'approved']);
-
-        return back()->with('success', "Shop {$status}.");
+        return back()->with('success', 'Shop reactivated.');
     }
 
     public function updateOrderStatus(Request $request, Order $order, string $status): RedirectResponse

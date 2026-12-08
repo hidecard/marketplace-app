@@ -8,6 +8,7 @@ use App\Http\Middleware\EnsureSellerOrAdmin;
 use App\Http\Middleware\EnsureVerifiedSeller;
 use App\Http\Middleware\EnsureVerifiedSellerOrAdmin;
 use App\Http\Middleware\HandleInertiaRequests;
+use App\Http\Middleware\SetLocale;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
@@ -23,7 +24,7 @@ $app = Application::configure(basePath: dirname(__DIR__))
         health: '/up',
     )
     ->withMiddleware(function (Middleware $middleware): void {
-        $middleware->web(append: [HandleInertiaRequests::class]);
+        $middleware->web(append: [SetLocale::class, HandleInertiaRequests::class]);
         $middleware->alias([
             'role' => EnsureRole::class,
             'active.user' => EnsureActiveUser::class,

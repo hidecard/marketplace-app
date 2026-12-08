@@ -10,9 +10,8 @@ type Row = { id: number | string; title: string; meta?: string; href?: string };
 type Props = SharedProps & Record<string, unknown> & { rows: Row[]; flash?: string };
 
 /**
- * Dedicated seller customers page. Previously served by the generic
- * Seller/Operations screen; the controller now renders this page with the
- * same rows (buyers with an order count in `meta`).
+ * Dedicated seller customers page, rendered with the same rows
+ * (buyers with an order count in `meta`).
  */
 export default function Customers() {
     const { rows, flash } = usePage<Props>().props;

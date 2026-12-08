@@ -188,21 +188,16 @@ class AuthController extends Controller
             'request_ip' => $request->ip(),
         ]);
         $driver = (string) config('services.phone_otp.driver', 'log');
-        $exposeCode = (bool) config('services.phone_otp.expose_code', false) || ($driver === 'log' && app()->environment('local', 'testing'));
         if ($driver === 'log' || app()->environment('local', 'testing')) {
-            Log::info('Phone OTP generated', ['challenge_id' => $challenge->id, 'phone_number' => $phone, 'code' => $code]);
+            Log::info('Phone OTP generated', ['challenge_id' => $challenge->id, 'phone_number' => $phone]);
         }
-        if ($driver === 'log' && ! $exposeCode && app()->environment('production')) {
+        if ($driver === 'log' && app()->environment('production')) {
             $challenge->delete();
 
             return back()->withErrors(['phone_number' => 'Phone verification is not configured yet. Please contact support.']);
         }
-        $response = back()->with('success', $exposeCode ? 'Demo verification code generated. Enter it below to verify this phone number.' : 'Verification code sent. Enter the code from your SMS or verification provider.')->with('otp_challenge_id', $challenge->id);
-        if ($exposeCode) {
-            $response->with('otp_code', $code);
-        }
 
-        return $response;
+        return back()->with('success', 'Verification code sent. Enter the code from your SMS or verification provider.')->with('otp_challenge_id', $challenge->id);
     }
 
     public function verifyPhoneOtp(Request $request): RedirectResponse

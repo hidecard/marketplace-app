@@ -11,6 +11,7 @@ use App\Http\Controllers\Api\DeliveryFeeController;
 use App\Http\Controllers\Api\FavoriteController;
 use App\Http\Controllers\Api\NotificationController;
 use App\Http\Controllers\Api\OrderController;
+use App\Http\Controllers\Api\PrintJobController;
 use App\Http\Controllers\Api\ProductController;
 use App\Http\Controllers\Api\ReportController;
 use App\Http\Controllers\Api\ShopController;
@@ -112,6 +113,11 @@ Route::middleware(['auth:sanctum', 'verified.seller.or.admin'])->prefix('busines
     Route::get('/inventory/movements', [BusinessController::class, 'inventoryMovements']);
     Route::post('/inventory/adjust', [BusinessController::class, 'adjustInventory'])->middleware('throttle:30,1');
     Route::post('/pos/sales', [BusinessController::class, 'posSale'])->middleware('throttle:60,1');
+    Route::get('/print-jobs', [PrintJobController::class, 'index']);
+    Route::post('/print-jobs', [PrintJobController::class, 'store'])->middleware('throttle:30,1');
+    Route::post('/print-jobs/{printJob}/retry', [PrintJobController::class, 'retry'])->middleware('throttle:30,1');
+    Route::post('/print-jobs/{printJob}/printed', [PrintJobController::class, 'markPrinted']);
+    Route::post('/print-jobs/{printJob}/discard', [PrintJobController::class, 'discard']);
     Route::get('/expenses', [BusinessController::class, 'expenses']);
     Route::post('/expenses', [BusinessController::class, 'createExpense'])->middleware('throttle:20,1');
     Route::delete('/expenses/{expense}', [BusinessController::class, 'deleteExpense'])->middleware('throttle:20,1');
@@ -122,6 +128,9 @@ Route::middleware(['auth:sanctum', 'active.user'])->group(function (): void {
     Route::get('/orders', [OrderController::class, 'index']);
     Route::post('/orders', [OrderController::class, 'store'])->middleware('throttle:10,1');
     Route::get('/orders/{order}', [OrderController::class, 'show']);
+    // Buyer-scoped transitions mirroring the web cancel/complete flows.
+    Route::post('/orders/{order}/cancel', [OrderController::class, 'cancel'])->middleware('throttle:10,1');
+    Route::post('/orders/{order}/complete', [OrderController::class, 'complete'])->middleware('throttle:10,1');
 });
 
 Route::middleware(['auth:sanctum', 'role:seller,admin'])->group(function (): void {

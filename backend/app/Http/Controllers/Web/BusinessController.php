@@ -9,6 +9,7 @@ use App\Models\Expense;
 use App\Models\InventoryMovement;
 use App\Models\Order;
 use App\Models\PosSale;
+use App\Models\PrintJob;
 use App\Models\Product;
 use App\Models\Shop;
 use Illuminate\Http\JsonResponse;
@@ -81,10 +82,20 @@ class BusinessController extends Controller
             }
         }
         $productsQuery = $shop ? $shop->products() : Product::query();
+        // Server-side print queue (pending jobs) — the localStorage queue
+        // in the POS page is only a fallback cache for these records.
+        $pendingPrintJobs = PrintJob::query()
+            ->where('status', PrintJob::STATUS_PENDING)
+            ->when($shop, fn ($query) => $query->where('shop_id', $shop->id))
+            ->when(! $shop && ! $request->user()->isAdmin(), fn ($query) => $query->where('seller_id', $request->user()->id))
+            ->latest()
+            ->limit(20)
+            ->get(['id', 'pos_sale_id', 'payload', 'reason', 'attempts', 'created_at']);
 
         return Inertia::render('Seller/POS', [
             'products' => $productsQuery->where('status', 'active')->where('stock', '>', 0)->orderBy('title')->get(['id', 'title', 'price', 'stock']),
             'lastSale' => $lastSale,
+            'pendingPrintJobs' => $pendingPrintJobs,
         ]);
     }
 

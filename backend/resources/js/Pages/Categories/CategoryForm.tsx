@@ -4,8 +4,7 @@ import { t, useLocale } from '../../lib/i18n';
 
 /**
  * Inline create-category form shared by the seller and admin category
- * pages. Previously rendered by the generic RoleOperationsPage screen;
- * it posts to the same store route the generic screen used.
+ * pages; it posts to the category store route.
  */
 export default function CategoryForm({ path }: { path: string }) {
     const [locale] = useLocale();

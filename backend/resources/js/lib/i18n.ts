@@ -51,6 +51,18 @@ const dictionaries = {
         adminPanel: 'Admin Panel',
         marketplace: 'Marketplace',
         allRightsReserved: 'All rights reserved',
+        // SEO meta (client-rendered; product/shop names stay as user data)
+        seoHomeTitle: 'Easy Zay Mm — Buy and sell locally',
+        seoHomeDescription: 'Discover products, verified shops, and trusted local sellers on Easy Zay Mm.',
+        seoBrowseProductsTitle: 'Browse products — Easy Zay Mm',
+        seoBrowseProductsDescription: 'Search products from verified local shops and sellers on Easy Zay Mm.',
+        seoShopsTitle: 'Explore verified shops — Easy Zay Mm',
+        seoShopsDescription: 'Find verified local shops, services, and sellers on Easy Zay Mm.',
+        seoCategoriesTitle: 'Categories — Easy Zay Mm',
+        seoCategoriesDescription: 'Browse product categories from trusted local sellers on Easy Zay Mm.',
+        seoProductDescription: 'Shop {name} from {shop} on Easy Zay Mm.',
+        seoCategoryDescription: 'Shop {name} products from trusted local sellers on Easy Zay Mm.',
+        seoShopDescription: 'Explore products from {name} on Easy Zay Mm.',
         shopHub: 'Shop Hub',
         businessMode: 'Business Mode',
         shoppingMode: 'Shopping Mode',
@@ -754,6 +766,18 @@ const dictionaries = {
         adminPanel: 'အက်မင် မျက်နှာပြင်',
         marketplace: 'ပဒေသာပင်',
         allRightsReserved: 'မူပိုင်ခွင့် အားလုံး သီးသန့်ဖြစ်သည်',
+        // SEO meta (client-rendered; product/shop names stay as user data)
+        seoHomeTitle: 'Easy Zay Mm — ဒေသတွင်း ရောင်းဝယ်ပါ',
+        seoHomeDescription: 'Easy Zay Mm တွင် ပစ္စည်းများ၊ အတည်ပြုပြီး ဆိုင်များနှင့် ယုံကြည်ရသော ဒေသတွင်း ရောင်းသူများကို ရှာဖွေပါ။',
+        seoBrowseProductsTitle: 'ပစ္စည်းများ ကြည့်ရှုပါ — Easy Zay Mm',
+        seoBrowseProductsDescription: 'Easy Zay Mm ရှိ အတည်ပြုပြီး ဒေသတွင်း ဆိုင်များနှင့် ရောင်းသူများထံမှ ပစ္စည်းများကို ရှာဖွေပါ။',
+        seoShopsTitle: 'အတည်ပြုပြီး ဆိုင်များကို ရှာဖွေပါ — Easy Zay Mm',
+        seoShopsDescription: 'Easy Zay Mm ရှိ အတည်ပြုပြီး ဒေသတွင်း ဆိုင်များ၊ ဝန်ဆောင်မှုများနှင့် ရောင်းသူများကို ရှာဖွေပါ။',
+        seoCategoriesTitle: 'အမျိုးအစားများ — Easy Zay Mm',
+        seoCategoriesDescription: 'ယုံကြည်ရသော ဒေသတွင်း ရောင်းသူများထံမှ ပစ္စည်း အမျိုးအစားများကို ကြည့်ရှုပါ။',
+        seoProductDescription: '{name} ကို {shop} ထံမှ Easy Zay Mm တွင် ဝယ်ယူပါ။',
+        seoCategoryDescription: 'ယုံကြည်ရသော ဒေသတွင်း ရောင်းသူများထံမှ {name} ပစ္စည်းများကို ဝယ်ယူပါ။',
+        seoShopDescription: '{name} ထံမှ ပစ္စည်းများကို Easy Zay Mm တွင် ကြည့်ရှုပါ။',
         shopHub: 'စီးပွားရေးဆိုင်ရာ',
         businessMode: 'စီးပွားရေးမုဒ်',
         shoppingMode: 'ဈေးဝယ်မုဒ်',
@@ -1447,6 +1471,10 @@ export function setLocale(locale: Locale): void {
     }
 
     window.localStorage.setItem(LOCALE_STORAGE_KEY, locale);
+    // Mirror the choice in a cookie so the server (SetLocale middleware)
+    // can see it on the next request; localStorage alone is invisible
+    // to Laravel.
+    document.cookie = `${LOCALE_STORAGE_KEY}=${locale}; path=/; max-age=${60 * 60 * 24 * 365}; SameSite=Lax`;
     window.dispatchEvent(new Event(LOCALE_EVENT));
 }
 

@@ -31,7 +31,7 @@ export default function Index() {
     const sort = (value: string) => router.get('/shops', { q: filters.q || undefined, sort: value || undefined }, { preserveState: true, replace: true });
 
     return <AppLayout>
-        <SeoHead title="Explore verified shops — Easy Zay Mm" description="Find verified local shops, services, and sellers on Easy Zay Mm." canonical="https://easyzaymm.com/shops" />
+        <SeoHead title={t(locale, 'seoShopsTitle')} description={t(locale, 'seoShopsDescription')} canonical="https://easyzaymm.com/shops" />
         <section className="min-h-screen bg-gray-50 pb-28">
             <header className="border-b border-gray-200 bg-white px-4 pb-4 pt-4 sm:px-6">
                 <div className="mx-auto max-w-6xl">

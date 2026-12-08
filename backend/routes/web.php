@@ -12,6 +12,7 @@ use App\Http\Controllers\Web\ContentController;
 use App\Http\Controllers\Web\MarketplaceController;
 use App\Http\Controllers\Web\OfferController;
 use App\Http\Controllers\Web\OperationsController;
+use App\Http\Controllers\Web\PrintJobController;
 use App\Http\Controllers\Web\ProductController;
 use App\Http\Controllers\Web\ReviewController;
 use App\Http\Controllers\Web\RoleController;
@@ -126,6 +127,9 @@ Route::middleware(['auth', 'active.user'])->group(function (): void {
         Route::post('/inventory/{product}/adjust', [BusinessController::class, 'adjust'])->name('seller.inventory.adjust');
         Route::get('/pos', [BusinessController::class, 'pos'])->name('seller.pos');
         Route::post('/pos', [BusinessController::class, 'sale'])->name('seller.pos.sale');
+        Route::post('/print-jobs', [PrintJobController::class, 'store'])->name('seller.print-jobs.store')->middleware('throttle:30,1');
+        Route::post('/print-jobs/{printJob}/printed', [PrintJobController::class, 'markPrinted'])->name('seller.print-jobs.printed');
+        Route::post('/print-jobs/{printJob}/discard', [PrintJobController::class, 'discard'])->name('seller.print-jobs.discard');
         Route::get('/expenses', [BusinessController::class, 'expenses'])->name('seller.expenses');
         Route::post('/expenses', [BusinessController::class, 'expense'])->name('seller.expenses.store');
         Route::get('/reports', [BusinessController::class, 'reports'])->name('seller.reports');

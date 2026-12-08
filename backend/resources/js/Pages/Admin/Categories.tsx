@@ -24,10 +24,9 @@ const runAction = (action: Action, locale: 'en' | 'my') => {
 };
 
 /**
- * Dedicated admin categories page. Previously served by the generic
- * Admin/Operations screen; the controller now renders this page with the
- * same rows (name, slug, visibility) and the create/edit/Hide/Activate/
- * delete actions on the existing OperationsController category routes.
+ * Dedicated admin categories page, rendered with the same rows
+ * (name, slug, visibility) and the create/edit/Hide/Activate/delete
+ * actions on the existing OperationsController category routes.
  */
 export default function AdminCategories() {
     const { rows, flash } = usePage<Props>().props;

@@ -18,9 +18,8 @@ const cardKey: Record<string, I18nKey> = {
 };
 
 /**
- * Dedicated seller analytics page. Previously served by the generic
- * Seller/Operations screen; the controller now renders this page with the
- * same summary cards and per-day rows.
+ * Dedicated seller analytics page, rendered with the same summary
+ * cards and per-day rows.
  */
 export default function Analytics() {
     const { rows, cards, flash } = usePage<Props>().props;

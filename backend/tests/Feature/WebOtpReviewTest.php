@@ -7,8 +7,8 @@ use App\Models\PhoneOtpChallenge;
 use App\Models\Product;
 use App\Models\Shop;
 use App\Models\User;
-use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Foundation\Http\Middleware\PreventRequestForgery;
+use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Hash;
 use Tests\TestCase;
 
@@ -22,23 +22,46 @@ class WebOtpReviewTest extends TestCase
         $this->withoutMiddleware(PreventRequestForgery::class);
     }
 
-    public function test_profile_otp_request_returns_a_usable_demo_code_and_verification_completes(): void
+    public function test_profile_otp_request_never_exposes_the_code_and_verification_completes_via_challenge(): void
     {
         config(['services.phone_otp.driver' => 'log', 'services.phone_otp.expose_code' => true]);
         $user = User::factory()->create(['phone_verified' => false]);
 
+        // Even with the old demo-exposure config still set, the code must
+        // never appear in the session: only the (non-secret) challenge id.
         $response = $this->actingAs($user)->post('/profile/phone/request', ['phone_number' => '09123456789']);
-        $response->assertRedirect()->assertSessionHas('otp_challenge_id')->assertSessionHas('otp_code');
+        $response->assertRedirect()->assertSessionHas('otp_challenge_id')->assertSessionMissing('otp_code');
+        $this->assertFalse($response->getSession()->has('otp_code'));
 
-        $challengeId = (int) $response->getSession()->get('otp_challenge_id');
-        $code = (string) $response->getSession()->get('otp_code');
-        $challenge = PhoneOtpChallenge::findOrFail($challengeId);
-        $this->assertTrue(Hash::check($code, $challenge->code_hash));
+        // The OTP flow still works through the challenge id: a challenge
+        // created with a known code verifies, exactly as a code delivered
+        // by an SMS provider would.
+        $challenge = PhoneOtpChallenge::create([
+            'user_id' => $user->id,
+            'phone_number' => '09123456789',
+            'code_hash' => Hash::make('123456'),
+            'expires_at' => now()->addMinutes(10),
+        ]);
 
-        $this->actingAs($user)->post('/profile/phone/verify', ['challenge_id' => $challengeId, 'code' => $code])
+        $this->actingAs($user)->post('/profile/phone/verify', ['challenge_id' => $challenge->id, 'code' => '123456'])
             ->assertRedirect()->assertSessionHas('success');
         $this->assertTrue((bool) $user->fresh()->phone_verified);
         $this->assertSame('09123456789', $user->fresh()->phone_number);
+    }
+
+    public function test_profile_otp_request_with_wrong_code_fails(): void
+    {
+        $user = User::factory()->create(['phone_verified' => false]);
+        $challenge = PhoneOtpChallenge::create([
+            'user_id' => $user->id,
+            'phone_number' => '09123456789',
+            'code_hash' => Hash::make('123456'),
+            'expires_at' => now()->addMinutes(10),
+        ]);
+
+        $this->actingAs($user)->post('/profile/phone/verify', ['challenge_id' => $challenge->id, 'code' => '000000'])
+            ->assertSessionHasErrors('code');
+        $this->assertFalse((bool) $user->fresh()->phone_verified);
     }
 
     public function test_completed_buyer_can_open_selected_review_page_and_submit_review(): void
