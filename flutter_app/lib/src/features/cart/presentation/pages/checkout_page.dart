@@ -20,7 +20,7 @@ class _CheckoutPageState extends State<CheckoutPage> {
   final _formKey = GlobalKey<FormState>();
   List<Address> _addresses = [];
   Address? _selectedAddress;
-  PaymentMethod _paymentMethod = PaymentMethod.cash;
+  PaymentMethod _paymentMethod = PaymentMethod.cod;
   bool _isPlacing = false;
   final _noteController = TextEditingController();
   final _labelController = TextEditingController();
@@ -270,7 +270,9 @@ class _CheckoutPageState extends State<CheckoutPage> {
                   Wrap(
                     spacing: 12,
                     children: [
-                      ...PaymentMethod.values.map((m) {
+                      // COD-only at launch (backend enforces in:cod);
+                      // wallet methods are not offered until supported.
+                      ...[PaymentMethod.cod].map((m) {
                         final label = switch (m) {
                           PaymentMethod.cash => l10n.paymentCash,
                           PaymentMethod.kbzpay => l10n.paymentKbzPay,
