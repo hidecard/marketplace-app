@@ -12,6 +12,7 @@ use App\Http\Controllers\Api\DeliveryFeeController;
 use App\Http\Controllers\Api\FavoriteController;
 use App\Http\Controllers\Api\NotificationController;
 use App\Http\Controllers\Api\OrderController;
+use App\Http\Controllers\Api\OrderDisputeController;
 use App\Http\Controllers\Api\PrintJobController;
 use App\Http\Controllers\Api\ProductController;
 use App\Http\Controllers\Api\ReportController;
@@ -133,6 +134,11 @@ Route::middleware(['auth:sanctum', 'active.user'])->group(function (): void {
     // Buyer-scoped transitions mirroring the web cancel/complete flows.
     Route::post('/orders/{order}/cancel', [OrderController::class, 'cancel'])->middleware('throttle:10,1');
     Route::post('/orders/{order}/complete', [OrderController::class, 'complete'])->middleware('throttle:10,1');
+    // Dispute / return cases (buyer opens, seller responds, admin resolves).
+    Route::post('/orders/{order}/disputes', [OrderDisputeController::class, 'store'])->middleware('throttle:10,1');
+    Route::get('/disputes', [OrderDisputeController::class, 'index']);
+    Route::get('/disputes/{dispute}', [OrderDisputeController::class, 'show']);
+    Route::post('/disputes/{dispute}/respond', [OrderDisputeController::class, 'respond'])->middleware('throttle:20,1');
 });
 
 Route::middleware(['auth:sanctum', 'role:seller,admin'])->group(function (): void {
@@ -145,6 +151,8 @@ Route::middleware(['auth:sanctum', 'admin'])->prefix('admin')->group(function ()
     Route::get('/verifications/{verification}', [VerificationController::class, 'show']);
     Route::post('/verifications/{verification}/review', [VerificationController::class, 'review'])->middleware('throttle:30,1');
     Route::get('/reports/summary', [ReportController::class, 'summary']);
+    Route::get('/disputes', [OrderDisputeController::class, 'index']);
+    Route::post('/disputes/{dispute}/resolve', [OrderDisputeController::class, 'resolve'])->middleware('throttle:30,1');
     Route::apiResource('/delivery-fees', DeliveryFeeController::class)->only(['index', 'store', 'update', 'destroy'])->middleware('throttle:30,1');
     Route::apiResource('/coupons', CouponController::class)->only(['index', 'store', 'update', 'destroy'])->middleware('throttle:30,1');
 });
