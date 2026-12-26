@@ -19,7 +19,7 @@ class _HelpSupportPageState extends State<HelpSupportPage> {
     ),
     _Faq(
       q: 'How do I return a product?',
-      a: 'Contact the seller via chat within 7 days of delivery to request a return or refund.',
+      a: 'Open a dispute case from your order within 7 days of delivery (damaged, wrong item, not as described). The seller responds in the case and our team decides. You can also chat with the seller.',
     ),
     _Faq(
       q: 'How do I become a verified shop?',
@@ -27,7 +27,7 @@ class _HelpSupportPageState extends State<HelpSupportPage> {
     ),
     _Faq(
       q: 'What payment methods are supported?',
-      a: 'Cash on delivery, KBZPay, WavePay, and bank transfer depending on the seller.',
+      a: 'Cash on delivery (COD) only. Pay the seller in cash when your order arrives. Wallet or bank transfer payment is not supported yet.',
     ),
     _Faq(
       q: 'How do I delete my account?',
