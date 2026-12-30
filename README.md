@@ -1,6 +1,8 @@
 # Marketplace + Business Management Platform
+# Easy Zay — Marketplace + Business Management Platform
+A comprehensive marketplace application with integrated business management tools for sellers. Laravel + Inertia web app with a Flutter mobile app connected through the Laravel API.
 
-A comprehensive marketplace application with integrated business management tools for sellers.
+> **CI status (2026-12-30):** the security workflow is green. The backup workflow is **not running yet** — its secrets are not configured, so do not rely on automated backups until they are set and a backup run is verified.
 
 ## Project Structure
 
@@ -11,18 +13,19 @@ marketplace-app/
 │   ├── firestore.rules    # Firestore security rules
 │   ├── firestore.indexes.json
 │   └── storage.rules      # Firebase Storage security rules
-├── web/                   # User + Business Web App (PWA)
-├── admin/                 # Admin Web App
+marketplace-app/
+├── backend/               # Laravel application (API + Inertia web, Hostinger deploy)
+├── flutter_app/           # Flutter mobile app (talks to the Laravel API)
+├── web/                   # Web frontend assets
+├── admin/                 # Admin web app
 ├── shared/                # Shared constants and utilities
-└── package.json           # Root workspace configuration
-```
-
+└── firebase/              # Legacy only — NOT the backend; do not build on it
 ## Tech Stack
 
-- **Frontend**: React 18, TypeScript, Vite, Tailwind CSS
-- **Backend**: Firebase (Auth, Firestore, Storage, Functions, FCM, Analytics)
-- **State Management**: Zustand
-- **PWA**: vite-plugin-pwa with offline support
+- **Backend**: Laravel (API + Inertia), deployed to Hostinger; push to `main` runs tests/build in GitHub Actions and deploys
+- **Web frontend**: Inertia + React, TypeScript, Vite, Tailwind CSS
+- **Mobile**: Flutter, connected through the Laravel API (no direct Firebase data path)
+- **Payments**: COD checkout (KBZPay/Wave are not claimed as integrated)
 
 ## Getting Started
 
@@ -122,7 +125,7 @@ Cloudflare Workers deployment has been removed from this repository.
 
 ### Admin Panel
 - Open the production Admin panel from the Hostinger deployment domain.
-- The account must have `role: "admin"` and `status: "active"` in `users/{uid}`; a normal User or Seller account is intentionally rejected.
+- The account must have the admin role and active status in the Laravel user record; a normal User or Seller account is intentionally rejected.
 - Platform analytics dashboard
 - User management
 - Shop verification approvals
@@ -133,11 +136,13 @@ Cloudflare Workers deployment has been removed from this repository.
 
 ## Security
 
-- Firestore security rules enforce data access control
+- Laravel authorization (policies/gates) enforces data access control; security CI workflow green (2026-12-30)
 - Server-side validation for critical operations
 - Role-based access control (user/admin)
 - Protected routes on both web apps
+- Automated backups are not yet active: backup-workflow secrets are missing, so no backup claim is made until a verified run exists
 
 ## License
 
 All Rights Reserved - Hein Ko Ko Aung (2026)
+Prerequisites: PHP/Composer for `backend/`, Node.js 18+ for frontend assets, Flutter SDK for `flutter_app/`. Copy `.env.example`, configure the database, run migrations/seeders locally, then `php artisan serve` (backend) and the Vite dev server for assets. Production secrets live in GitHub/Hostinger configuration — never commit them. See HOSTINGER_DEPLOYMENT.md for the one-time setup and required GitHub Secrets (including the still-missing backup-workflow secrets).
