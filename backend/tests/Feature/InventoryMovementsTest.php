@@ -53,7 +53,7 @@ class InventoryMovementsTest extends TestCase
             ->assertOk()
             ->assertSee('POS Product')
             ->assertSee('restock')
-            ->assertSee($seller->name)
+            ->assertSee($seller->name, false)
             ->assertSee('5');
 
         Sanctum::actingAs($seller);
