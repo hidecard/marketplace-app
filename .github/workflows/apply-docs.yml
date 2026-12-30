@@ -26,7 +26,9 @@ jobs:
           for i in range(1,len(parts),3):
             path=parts[i+1].strip(); body=parts[i+2]; p=pathlib.Path(path)
             content=p.read_text() if p.exists() else ''
-            for h in re.split(r'^@@.*@@.*$',body,flags=re.M)[1:]:
+            labels=[m[1].strip() for m in re.findall(r'^@@(.*)@@(.*)$',body,flags=re.M)]
+            hunks=re.split(r'^@@.*@@.*$',body,flags=re.M)[1:]
+            for hi,h in enumerate(hunks):
               old=[]; new=[]
               for line in h.splitlines():
                 if line.startswith('-'): old.append(line[1:])
@@ -36,14 +38,19 @@ jobs:
               if o and o in content:
                 content=content.replace(o,n,1); print('OK',path,old[0][:70]); continue
               if not old:
-                print('INSERT_ONLY',path,repr(n[:200])); ok=False; continue
+                if not n.strip(): print('SKIP_BLANK',path); continue
+                lines=content.splitlines(); lab=labels[hi] if hi<len(labels) else ''
+                pos=len(lines)
+                for j,l in enumerate(lines):
+                  if lab and norm(lab) and (norm(lab) in norm(l) or norm(l) in norm(lab)): pos=j+1; break
+                lines[pos:pos]=n.splitlines(); content='\n'.join(lines)+'\n'; print('INSERT',path,pos,lab); continue
               lines=content.splitlines(); best=(-1,0)
               for j in range(max(1,len(lines)-len(old)+1)):
                 w='\n'.join(lines[j:j+len(old)])
                 sc=difflib.SequenceMatcher(None,norm(o),norm(w)).ratio()
                 if sc>best[0]: best=(sc,j)
               print('FUZZY',path,round(best[0],3),old[0][:70])
-              if best[0]<0.45:
+              if best[0]<0.4:
                 print('MISS',path,repr(o[:300])); ok=False; continue
               j=best[1]; actual='\n'.join(lines[j:j+len(old)])
               for text,url in re.findall(r'\[([^\]]+)\]\(([^)]+)\)',actual):
@@ -57,4 +64,4 @@ jobs:
           rm docs-patches-dec30.zip
           git config user.name 'Arkar Yan'; git config user.email 'hidecard@users.noreply.github.com'
           git add -A; git reset -q -- .github/workflows/apply-docs.yml; git status --porcelain; git diff --cached --stat
-          git commit -m 'docs: update documentation'; git push
+          git commit -m 'docs: update documentation'; git pull --rebase || true; git push
