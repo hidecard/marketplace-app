@@ -1,0 +1,31 @@
+name: Temp npm audit fix
+on:
+  push:
+    branches: [fix-composer-security]
+    paths: [.github/workflows/temp-npm-audit-fix.yml]
+permissions:
+  contents: write
+jobs:
+  fix:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: fix-composer-security
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: npm audit fix
+        working-directory: backend
+        run: npm audit fix --package-lock-only
+      - name: Audit check
+        working-directory: backend
+        continue-on-error: true
+        run: npm audit --audit-level=high
+      - name: Commit
+        run: |
+          git config user.name github-actions[bot]
+          git config user.email 41898282+github-actions[bot]@users.noreply.github.com
+          git add backend/package.json backend/package-lock.json
+          git diff --cached --quiet || git commit -m 'fix(security): npm audit fix'
+          git push origin HEAD:fix-composer-security
