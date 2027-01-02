@@ -8,11 +8,11 @@ A comprehensive marketplace application with integrated business management tool
 
 ```
 marketplace-app/
-├── firebase/              # Firebase configuration, functions, and rules
-│   ├── functions/         # Cloud Functions (backend logic)
-│   ├── firestore.rules    # Firestore security rules
-│   ├── firestore.indexes.json
-│   └── storage.rules      # Firebase Storage security rules
+├── backend/               # Laravel application (API + Inertia web)
+│   ├── app/               # Laravel application code
+│   ├── routes/            # Laravel routes
+│   ├── database/          # Migrations and seeders
+│   └── tests/             # Laravel tests
 marketplace-app/
 ├── backend/               # Laravel application (API + Inertia web, Hostinger deploy)
 ├── flutter_app/           # Flutter mobile app (talks to the Laravel API)
@@ -32,8 +32,8 @@ marketplace-app/
 ### Prerequisites
 
 - Node.js 18+
-- Firebase CLI (`npm install -g firebase-tools`)
-- A Firebase project
+- PHP + Composer (Laravel backend in `backend/`)
+- MySQL (Laravel database)
 
 ### Installation
 
@@ -47,18 +47,18 @@ marketplace-app/
    ```bash
    # For web app
    cp .env.example web/.env
-   # Edit web/.env with your Firebase config
+   # Edit web/.env with your Laravel API URL
 
    # For admin app
    cp .env.example admin/.env
-   # Edit admin/.env with your Firebase config
+   # Edit admin/.env with your Laravel API URL
    ```
 
-4. Set up Firebase:
+4. Set up the Laravel backend:
    ```bash
-   cd firebase
-   firebase login
-   firebase use --add
+   cd backend
+   composer install
+   php artisan migrate
    ```
 
 ### Development
@@ -70,9 +70,9 @@ npm run dev:web
 # Start admin app (port 3001)
 npm run dev:admin
 
-# Start Firebase emulators
-cd firebase
-firebase emulators:start
+# Start Laravel backend
+cd backend
+php artisan serve
 ```
 
 ### Build
