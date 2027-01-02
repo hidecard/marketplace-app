@@ -7,25 +7,21 @@ A comprehensive marketplace application with integrated business management tool
 ## Project Structure
 
 ```
-marketplace-app/
-├── backend/               # Laravel application (API + Inertia web)
-│   ├── app/               # Laravel application code
-│   ├── routes/            # Laravel routes
-│   ├── database/          # Migrations and seeders
-│   └── tests/             # Laravel tests
-marketplace-app/
 ├── backend/               # Laravel application (API + Inertia web, Hostinger deploy)
 ├── flutter_app/           # Flutter mobile app (talks to the Laravel API)
 ├── web/                   # Web frontend assets
 ├── admin/                 # Admin web app
 ├── shared/                # Shared constants and utilities
 └── firebase/              # Legacy only — NOT the backend; do not build on it
+```
+
 ## Tech Stack
 
 - **Backend**: Laravel (API + Inertia), deployed to Hostinger; push to `main` runs tests/build in GitHub Actions and deploys
 - **Web frontend**: Inertia + React, TypeScript, Vite, Tailwind CSS
 - **Mobile**: Flutter, connected through the Laravel API (no direct Firebase data path)
 - **Payments**: COD checkout (KBZPay/Wave are not claimed as integrated)
+
 
 ## Getting Started
 
